@@ -28,6 +28,7 @@ share/python-wheels/
 *.egg
 MANIFEST
 *.zip
+archived-gradeeye/
 
 # ==============================================================================
 #  ENVIRONMENTS & DEPENDENCIES
