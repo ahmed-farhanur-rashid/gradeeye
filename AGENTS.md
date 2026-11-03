@@ -145,34 +145,30 @@ for k,v in sorted(g.items()):
     print(f'{k[0]} {k[1]:16s} {k[2][:16]:16s} {len(v)}/4 {s if len(v)==4 else \"\"}')"
 ```
 
-**Snapshot 2026-09-28 03:16 (Mon, ~1 h after the first power outage):**
+**Snapshot 2026-09-28 13:55 (Mon):**
 
-> **OUTAGE 02:23–03:10.** UPS + PC shut down mid-job. Everything recovered:
-> `matrix_results.jsonl` survived intact (**39 valid lines, 0 malformed**),
-> `done/` markers 00–15 survived. One job was mid-training —
-> `B_armC_deit3_messidor2`, best.pt at phase2 epoch 6/20 of 5+20 — and was
-> **moved, not deleted**, to `saved/_interrupted_2026-09-28/` (checkpoint +
-> epoch/phase CSVs + train log) because `run_matrix.py:214` would otherwise
-> have skip-trained it and recorded a half-trained model as a finished job.
-> Reason logged in `docs/todo.md` §10 (03:13 row). Retrained from scratch on
-> resume. Nothing else was affected; 0 failures.
+> **TWO OUTAGES survived:** 02:23–03:10 and **≈12:59–13:49** (both recovered
+> with `matrix_results.jsonl` intact; one half-trained job quarantined each
+> time — `saved/_interrupted_2026-09-28/` and
+> `saved/_interrupted_2026-09-28_outage2/`, reasons in `docs/todo.md` §10).
 
-- relaunched 03:14 per §1: runbook PID **8110**, `run_matrix` PID **8136**,
-  project watchdog PID **8191**, `prune_loop` PID **8205**, `refresh_loop` PID
-  **8219** (exactly one of each, verified). The user's own `~/watchdog.sh` is
-  running again too (4 PIDs, `bash watchdog.sh`) — **armed by design, keep it**
-  (§10 item 1).
-- steps done: `00_smoke … 15_prune_pools`; step `20_matrix` restarted, 39
-  recorded jobs skip-trained, `30_analysis` pending.
-- matrix records **40/92, 0 failures**; free disk **104 GB**; bands p19, p20,
-  p39, p40, p50, **p51 all complete (6 bands)** — both arms B and C finished
-  on both backbones. `B_armC_deit3_messidor2` was retrained and recorded at
-  04:10 (QWK 0.6168) after the outage quarantine.
-- running job: **`A_3ch_cn_s_aptos`** — first ConvNeXt-Small job, band p59;
-  measured **9.7 GiB / 97 %** at phase2 bs24 (well under the ~13 GiB §10.1
-  probe predicted).
-- pending: 52 jobs — p59/60 convnext_small ×12 (all train, no Aug checkpoints),
-  p69/70 swinv2 ×12 (bs4), p79/80 maxvit ×12 (4 skip), p95/96 Block C ×16.
+- relaunched **13:50** per §1: runbook PID **7382**, `run_matrix` PID **7397**,
+  project watchdog PID **8359**, `prune_loop` PID **7556**, `refresh_loop`
+  PID **7557**. The user's own `~/watchdog.sh` auto-restarted at boot (4 PIDs,
+  armed) — **keep it** (§10 item 1).
+- steps done: `00_smoke … 15_prune_pools`; step `20_matrix` running,
+  `30_analysis` pending.
+- **job list is 92 again** — ladder drop 1 was applied at 11:45 and **reversed
+  at 14:50 on the owner's order** ("do not drop jobs unless absolutely
+  needed"); the 8 swinv2 4ch/7ch jobs are back but re-banded to **priority 99
+  (last)**. matrix **52/92 records, 0 failures**; free disk 95 GB; bands p19,
+  p20, p39, p40, p50, p51, p59, p60 complete (8 bands → ConvNeXt-Tiny, DeiT3-
+  Small and ConvNeXt-Small done in all three variants).
+- running: **`A_3ch_swinv2_aptos` retraining from scratch** (band p69, started
+  13:50, bs4) — measured cost before the outage was phase1 4.2 min/epoch +
+  phase2 **16.6–16.9 min/epoch**, val QWK 0.6540 → 0.7888 by phase2 ep8.
+- pending: **40 jobs** — p69 swinv2 3ch ×4, p79 maxvit 3ch ×4 (skip),
+  p80 maxvit 4ch/7ch ×8, p95/96 Block C ×16, **p99 swinv2 4ch/7ch ×8 (last)**.
 
 QWK-A (unweighted mean over the 4 folds), **Block A** unless noted:
 
@@ -202,7 +198,9 @@ note, §12 Future Work. §8 segmentation. `threshold_tuning_new.json`,
 
 ## 6. What remains
 
-`scripts/matrix_jobs.py` emits **92 jobs** sorted by priority band; `run_matrix`
+`scripts/matrix_jobs.py` emits **92 jobs** sorted by priority band (swinv2 4ch/7ch
+moved to priority **99**, last — see §6);
+`run_matrix`
 executes them in that order.
 
 | band | jobs | state |
@@ -211,10 +209,11 @@ executes them in that order.
 | p20 | A 4ch/7ch convnext_tiny ×8 | **done** |
 | p39 | A 3ch deit3 ×4 | done (skip-train) |
 | p40 | A 4ch/7ch deit3 ×8 | **done** (all 8 train; 7ch QWK-A 0.5143) |
-| p50 | B arm B: cn_t ×4 + deit3 ×4 | **cn_t done** (4 skip-train, QWK-A 0.7130); **deit3 1 running** (`B_3ch_deit3_aptos`), 3 queued — all train, unbalanced ≈70 min |
+| p50 | B arm B: cn_t ×4 + deit3 ×4 | **done** (8/8; cn_t QWK-A 0.7130, deit3 0.6576 — 4 cn_t were skip-train) |
 | p51 | B arm C: cn_t ×4 + deit3 ×4 | **done** (8/8; cn_t QWK-A 0.7069, deit3 0.6545) |
-| p59/60 | A convnext_small ×12 (3ch / 4ch+7ch) | **p59 running** (`A_3ch_cn_s_aptos` @04:10) — **all train**, no August checkpoints exist for convnext_small; first job measures 9.7 GiB / 97 % @bs24 |
-| p69/70 | A swinv2 ×12 (3ch / 4ch+7ch) | pending — all train, bs4 (slow); largest unknown-cost band |
+| p59/60 | A convnext_small ×12 (3ch / 4ch+7ch) | **done** (12/12, all train; 3ch 0.6398, 4ch 0.6269, 7ch 0.5764 — **worse than cn_t on every variant**) |
+| p69 | A swinv2 3ch ×4 | **p69 running** (`A_3ch_swinv2_aptos` retraining @13:50 after outage 2) — all train, bs4; phase2 measured **16.8 min/epoch** → 4–6 h/job |
+| p99 | A swinv2 4ch/7ch ×8 | **re-banded 14:50** (was p70; dropped 11:45, reversal on owner's order) — runs **last**, after Block C |
 | p79/80 | A maxvit ×12 (4 skip-train 3ch / 8 train) | pending |
 | p95/96 | C seeds 43/44: 3ch ×8 + 7ch ×8 | pending (all train) |
 
@@ -229,8 +228,12 @@ and ≈ **30 min** (7ch, it reads 4 pool files per image); deit3 ≈ 25–31 min
 convnext_small and swinv2 costs are **not yet measured**.
 
 **Ladder if the schedule slips** (`docs/todo.md` §5) — drop in this order:
-1. swinv2 4ch/7ch → 2. maxvit 4ch/7ch → 3. Block C seeds (p95/96) →
-4. arm C deit3 (p51) → 5. swinv2 entirely → 6. convnext_small.
+1. swinv2 4ch/7ch → **applied 11:45, REVERSED 14:50 on the owner's order**
+   ("do not drop jobs unless absolutely needed"); instead the 8 jobs were
+   re-banded to **priority 99**, so they are now the *last* cells to run.
+   Re-apply only if the projection is provably impossible. →
+2. maxvit 4ch/7ch → 3. Block C seeds (p95/96) →
+4. arm C deit3 (p51, already recorded) → 5. swinv2 entirely → 6. convnext_small.
 To drop jobs, remove them from `scripts/matrix_jobs.py` — `phase3` derives its
 completeness check from that same file, so deleting a job there is the *only*
 sanctioned way to accept a gap.

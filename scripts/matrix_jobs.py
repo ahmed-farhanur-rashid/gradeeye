@@ -124,11 +124,26 @@ def build_jobs() -> list[dict]:
                              note="arm A = balanced 3ch baseline"))
 
     # The channel delta itself: 4ch-union and 7ch-per-lesion.
+    #
+    # ORDER OVERRIDE (not a drop): swinv2's 4ch/7ch cells are the most
+    # expensive in the matrix — phase2 measured at 16.8 min/epoch
+    # (saved/logs/baseline_3ch/aptos/swinv2*/*_phase2_*_train_log.csv),
+    # i.e. 4-6 h/job x 8 jobs — so they are given priority LAST and every
+    # other cell in the experiment banks before them.  An earlier version of
+    # this file dropped those 8 jobs outright (ladder item 1, 2026-09-28
+    # 11:45); the owner reversed it the same day: no job is dropped unless
+    # the measured projection makes it unavoidable, because a hole in the
+    # design costs more than a late cell.  If time runs out, the gap is the
+    # cells at the tail of the queue, and section 5.1 prints them as
+    # `n/4` / `—` rather than averaging a biased subset.
+    LAST_BAND = {"swinv2_base_window12to24_192to384": 99}
     for arch in ARCHS:
         for variant in (VARIANT_4CH, VARIANT_7CH):
             for fold in FOLDS:
                 jobs.append(_job("A", arch, fold, variant, None,
-                                 "configs/lodo_balanced"))
+                                 "configs/lodo_balanced",
+                                 priority=LAST_BAND.get(
+                                     arch, _BAND[("A", arch)])))
 
     # ── Block B ────────────────────────────────────────────────────────────
     # Arm B (all images + sqrt sampler) on convnext_tiny already exists from

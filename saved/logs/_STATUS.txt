@@ -1,3 +1,3 @@
-GradeEye redo runbook — 2026-09-28 05:19:16
-RUNNING A_3ch_cn_s_eyepacs (recorded 42/92, this call 3, failures 0)
-results: /home/ahmed-farhanur-rashid/my-projects/gradeeye/saved/logs/matrix_results.jsonl (42 records)
+GradeEye redo runbook — 2026-09-28 13:50:24
+RUNNING A_3ch_swinv2_aptos (recorded 52/84, this call 0, failures 0)
+results: /home/ahmed-farhanur-rashid/my-projects/gradeeye/saved/logs/matrix_results.jsonl (52 records)

@@ -17,6 +17,7 @@ Markers currently recognised:
   threshold       §7   decision-boundary bias tuning, honest split
   failure_modes   §10  worst recorded model + arm-A reference confusion stats
   backbone        §5   3ch across the five backbones (block A)
+  channel_delta   §5.1 3ch/4ch/7ch QWK-A and macro-F1 on *every* backbone
   arms            §6   the three balancing arms
   seeds           §9   seed sensitivity (block C)
 
@@ -535,6 +536,49 @@ def gen_arms() -> str:
     return "\n".join(out) + "\n"
 
 
+def gen_channel_delta() -> str:
+    """§5.1 — the segmentation-channel delta on *every* backbone, not just cn_t."""
+    rows = [r for r in _matrix()
+            if r.get("block", "A") == "A" and r["seed"] == 42]
+    variants = ["baseline_3ch", "four_ch_union", "seven_ch_lesions"]
+    vlab = {"baseline_3ch": "3ch", "four_ch_union": "4ch", "seven_ch_lesions": "7ch"}
+    out: list[str] = []
+
+    def metric_table(metric: str, title: str) -> None:
+        out.extend([f"**{title}**", "",
+                    "| backbone | 3ch | 4ch | Δ 4−3 | 7ch | Δ 7−3 |",
+                    "|---|---:|---:|---:|---:|---:|"])
+        for arch in ALL_ARCHS:
+            cells, vals = [], {}
+            for v in variants:
+                f = {r["fold"]: r for r in rows
+                     if r["arch"] == arch and r["variant"] == v}
+                if len(f) == 4:
+                    if metric == "qwk":
+                        vals[v] = _qwk_a(f)
+                    else:
+                        vals[v] = _mean(f, metric)
+                    cells.append(f"**{vals[v]:.4f}**")
+                else:
+                    cells.append("—" if not f else f"_{len(f)}/4_")
+            d4 = (f"{vals['four_ch_union'] - vals['baseline_3ch']:+.4f}"
+                  if {"baseline_3ch", "four_ch_union"} <= set(vals) else "—")
+            d7 = (f"{vals['seven_ch_lesions'] - vals['baseline_3ch']:+.4f}"
+                  if {"baseline_3ch", "seven_ch_lesions"} <= set(vals) else "—")
+            # header order is 3ch | 4ch | Δ4 | 7ch | Δ7
+            out.append(f"| {_arch_label(arch)} | {cells[0]} | {cells[1]} "
+                       f"| {d4} | {cells[2]} | {d7} |")
+        out.append("")
+
+    metric_table("qwk", "QWK-A (mean over the four folds)")
+    metric_table("macro_f1", "macro-F1 (mean over the four folds)")
+    out += ["_A cell is `—` unless all four folds of that "
+            "`backbone × variant` cell exist, so no Δ is ever computed from a "
+            "biased subset. Block A, seed 42, `saved/logs/matrix_results.jsonl`._",
+            ""]
+    return "\n".join(out) + "\n"
+
+
 def gen_seeds() -> str:
     """§9 — seed sensitivity (block C adds seeds 43/44)."""
     rows = [r for r in _matrix() if r["arch"] == PRIMARY_ARCH
@@ -589,6 +633,7 @@ GENERATORS = {
     "threshold": gen_threshold,
     "failure_modes": gen_failure_modes,
     "backbone": gen_backbone,
+    "channel_delta": gen_channel_delta,
     "arms": gen_arms,
     "seeds": gen_seeds,
 }

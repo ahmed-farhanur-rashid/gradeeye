@@ -1,16 +1,18 @@
 # Redo experiment — generated tables
 
-_generated 2026-09-28T05:14:29.574058 from `saved/logs/matrix_results.jsonl`_
+_generated 2026-09-28T14:50:33.227618 from `saved/logs/matrix_results.jsonl`_
 
 ## Block A — segmentation-channel delta (balanced splits)
 
 | variant | arch | split | seed | folds | QWK mean±std | min | max | acc | macro-F1 | AUC |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| baseline_3ch | convnext_small | balanced | 42 | 1 | 0.8144±0.0000 | 0.8144 | 0.8144 | 0.5249 | 0.3919 | 0.7784 |
+| baseline_3ch | convnext_small | balanced | 42 | 4 | 0.6398±0.1884 | 0.3228 | 0.8144 | 0.5163 | 0.4114 | 0.8100 |
 | baseline_3ch | convnext_tiny | balanced | 42 | 4 | 0.6860±0.1476 | 0.4401 | 0.8324 | 0.6408 | 0.4514 | 0.8148 |
 | baseline_3ch | deit3_small_patch16_384 | balanced | 42 | 4 | 0.6529±0.1613 | 0.4107 | 0.8643 | 0.6056 | 0.4345 | 0.8237 |
+| four_ch_union | convnext_small | balanced | 42 | 4 | 0.6269±0.1508 | 0.3903 | 0.8030 | 0.6533 | 0.4053 | 0.8156 |
 | four_ch_union | convnext_tiny | balanced | 42 | 4 | 0.6863±0.1480 | 0.4406 | 0.8369 | 0.6398 | 0.4567 | 0.8320 |
 | four_ch_union | deit3_small_patch16_384 | balanced | 42 | 4 | 0.6420±0.1716 | 0.3659 | 0.8367 | 0.5938 | 0.4219 | 0.8069 |
+| seven_ch_lesions | convnext_small | balanced | 42 | 4 | 0.5764±0.1845 | 0.3157 | 0.8249 | 0.5700 | 0.3860 | 0.8064 |
 | seven_ch_lesions | convnext_tiny | balanced | 42 | 4 | 0.6432±0.1484 | 0.4204 | 0.8374 | 0.6078 | 0.4370 | 0.8207 |
 | seven_ch_lesions | deit3_small_patch16_384 | balanced | 42 | 4 | 0.5143±0.1427 | 0.3430 | 0.7309 | 0.5971 | 0.3709 | 0.7893 |
 
@@ -33,6 +35,17 @@ _generated 2026-09-28T05:14:29.574058 from `saved/logs/matrix_results.jsonl`_
 | id | variant | arch | fold | seed | n | QWK | acc | macro-F1 | AUC |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
 | A_3ch_cn_s_aptos | baseline_3ch | convnext_small | aptos | 42 | 3662 | 0.8144 | 0.5249 | 0.3919 | 0.7784 |
+| A_3ch_cn_s_ddr | baseline_3ch | convnext_small | ddr | 42 | 12522 | 0.7317 | 0.6346 | 0.4482 | 0.8474 |
+| A_3ch_cn_s_eyepacs | baseline_3ch | convnext_small | eyepacs | 42 | 88702 | 0.3228 | 0.2049 | 0.2665 | 0.7631 |
+| A_3ch_cn_s_messidor2 | baseline_3ch | convnext_small | messidor2 | 42 | 1744 | 0.6903 | 0.7007 | 0.5390 | 0.8511 |
+| A_4ch_cn_s_aptos | four_ch_union | convnext_small | aptos | 42 | 3662 | 0.8030 | 0.6619 | 0.4502 | 0.8355 |
+| A_4ch_cn_s_ddr | four_ch_union | convnext_small | ddr | 42 | 12522 | 0.6896 | 0.6345 | 0.4159 | 0.8353 |
+| A_4ch_cn_s_eyepacs | four_ch_union | convnext_small | eyepacs | 42 | 88702 | 0.3903 | 0.6655 | 0.3215 | 0.7517 |
+| A_4ch_cn_s_messidor2 | four_ch_union | convnext_small | messidor2 | 42 | 1744 | 0.6248 | 0.6514 | 0.4335 | 0.8398 |
+| A_7ch_cn_s_aptos | seven_ch_lesions | convnext_small | aptos | 42 | 3662 | 0.8249 | 0.6739 | 0.4450 | 0.8457 |
+| A_7ch_cn_s_ddr | seven_ch_lesions | convnext_small | ddr | 42 | 12522 | 0.6385 | 0.6123 | 0.4145 | 0.8286 |
+| A_7ch_cn_s_eyepacs | seven_ch_lesions | convnext_small | eyepacs | 42 | 88702 | 0.3157 | 0.3624 | 0.2714 | 0.7358 |
+| A_7ch_cn_s_messidor2 | seven_ch_lesions | convnext_small | messidor2 | 42 | 1744 | 0.5263 | 0.6313 | 0.4133 | 0.8154 |
 | A_3ch_cn_t_aptos | baseline_3ch | convnext_tiny | aptos | 42 | 3662 | 0.8324 [0.822,0.843] | 0.6038 | 0.4192 | 0.7731 |
 | A_3ch_cn_t_ddr | baseline_3ch | convnext_tiny | ddr | 42 | 12522 | 0.7466 [0.736,0.757] | 0.6830 | 0.4714 | 0.8712 |
 | A_3ch_cn_t_eyepacs | baseline_3ch | convnext_tiny | eyepacs | 42 | 88702 | 0.4401 [0.432,0.448] | 0.5538 | 0.3445 | 0.7501 |
