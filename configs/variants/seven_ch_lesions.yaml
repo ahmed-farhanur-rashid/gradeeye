@@ -1,0 +1,29 @@
+# 7-channel variant: RGB + 4 SEPARATE per-lesion mask channels.
+#
+#   channel 0-2  fundus RGB
+#   channel 3    microaneurysms (MA)
+#   channel 4    haemorrhages   (HE)
+#   channel 5    hard exudates  (EX)
+#   channel 6    soft exudates  (SE)
+#
+# The four pools come from the 5-head U-Net trained on FGADR + DDR + IDRiD
+# (2,244 images), each written as uint8 PNGs. The 5th head (UNION) is
+# written to segmentation_pooled_union and used by four_ch_union instead —
+# all five pools are generated in ONE forward pass per source.
+log_dir: saved/logs/seven_ch_lesions
+checkpoint_dir: saved/checkpoints/seven_ch_lesions
+model:
+  in_chans: 7
+phases:
+  phase1_frozen:
+    seg_dir:
+      - data/processed/segmentation_pooled_ma
+      - data/processed/segmentation_pooled_he
+      - data/processed/segmentation_pooled_ex
+      - data/processed/segmentation_pooled_se
+  phase2_full_training:
+    seg_dir:
+      - data/processed/segmentation_pooled_ma
+      - data/processed/segmentation_pooled_he
+      - data/processed/segmentation_pooled_ex
+      - data/processed/segmentation_pooled_se

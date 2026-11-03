@@ -1,16 +1,150 @@
 # GradeEye — Diabetic Retinopathy Grading Pipeline
 
-5-class (ICDR 0-4) diabetic retinopathy grading: backbones (ConvNeXt-Tiny,
-ConvNeXt-Small, DeiT-III-Small, MaxViT-Tiny, SwinV2-Base) + CBAM attention
-(last 2 stages) + CORN ordinal regression head + optional 4th-channel
-anatomical segmentation mask (DRIVE vessels ∪ IDRiD lesions, fine-tuned
-U-Net). Evaluated under LODO (Leave-One-Domain-Out) across EyePACS, APTOS,
-and Messidor-2.
+5-class (ICDR 0–4) diabetic retinopathy grading with **leave-one-domain-out
+(LODO)** evaluation across four public fundus sources — EyePACS, APTOS,
+Messidor-2, DDR.
 
-**Every dataset used in this project is validated as exactly 5-class
-(0=No DR, 1=Mild, 2=Moderate, 3=Severe, 4=Proliferative DR) at multiple
-points in the pipeline — download, manifest-building, and dataset
-construction all hard-fail on any other label cardinality.**
+- **Backbones:** ConvNeXt-Tiny, ConvNeXt-Small, DeiT-3-Small (384),
+  MaxViT-Tiny (384), SwinV2-Base (192→384)
+- **Head:** CBAM attention (`cbam_num_stages: 2`) + **CORN** ordinal regression
+  (4 independent binary sub-problems), two-phase schedule (5 frozen epochs →
+  20 full fine-tune epochs)
+- **Input variants:** `3ch` RGB · `4ch` RGB + one fused any-lesion channel ·
+  `7ch` RGB + four separate per-lesion channels (MA / HE / EX / SE)
+- **Primary metric:** Quadratic Weighted Kappa (QWK) on the held-out source's
+  full test set
+
+**Every dataset used here is validated as exactly 5-class
+(0=No DR, 1=Mild, 2=Moderate, 3=Severe, 4=Proliferative DR) at manifest
+building, split construction and dataset construction — all three hard-fail on
+any other label cardinality.**
+
+## Layout of this repository
+
+```
+README.md
+docs/
+  methodology.md          # what this run is and why
+  results.md              # this run's numbers (filled from disk, never by hand)
+  results_pilot_2026-08.md# archived August pilot — NOT this run
+  todo.md                 # run plan, gates, risks, live evidence
+  analysis/               # figures + generated tables
+configs/
+  models/                 # 5 backbones (what the model is)
+  lodo_balanced/          # 4 folds, downsampled training pools
+  lodo_unbalanced/        # 4 folds, full training pools (test surface lives here)
+  variants/               # four_ch_union / seven_ch_lesions / arm_c_capped_sampler
+scripts/                  # runbook, watchdog, matrix runner, analysis, smoke tests
+src/                      # library code + `python -m` entry points
+data/
+  FGADR-Seg-set_Release/  # FGADR — lesion masks only (non-commercial, see docs)
+  raw/                    # DDR, IDRiD and other raw downloads
+  processed/<source>/     # 384x384 images, 106,630 total, globally unique basenames
+  processed/segmentation_pooled_{ma,he,ex,se,union}/
+  train/, val/            # balanced (downsampled) manifests
+  splits/lodo_unbalanced/ # the reporting test surface
+saved/
+  checkpoints/            # grading + segmentation checkpoints
+  logs/                   # eval_results.jsonl (append-only), matrix_results.jsonl, ...
+```
+
+## Running the pipeline
+
+### One-shot / manual
+
+```bash
+# data CLI
+python -m src.data.cli manifests --dataset all
+python -m src.data.cli preprocess --dataset all
+python -m src.data.cli splits
+python -m src.data.lodo_configs --archs convnext_tiny
+
+# train one cell of the matrix (three-axis deep-merge at invocation time;
+# add --variant-config for four_ch_union / seven_ch_lesions / arm_c_capped_sampler)
+python -m src.train \
+    --model-config configs/models/convnext_tiny.yaml \
+    --lodo-config configs/lodo_balanced/aptos.yaml
+
+# evaluate on the fixed test surface
+python -m src.eval.evaluate \
+    --checkpoint saved/checkpoints/baseline_3ch/aptos/convnext_tiny/lodo_aptos_convnext_tiny_best.pt \
+    --manifest data/splits/lodo_unbalanced/lodo_aptos_test_full.csv
+```
+
+### The run book (how this experiment is actually driven)
+
+```bash
+bash scripts/runbook.sh            # run or resume everything, from the top
+bash scripts/runbook.sh --status   # where are we, change nothing
+```
+
+`runbook.sh` is a resumable state machine. Every step records a marker under
+`saved/logs/_runbook/done/`, and every step independently skips work already on
+disk (segmentation checkpoints, mask pools, grading checkpoints, evaluation
+records). Killing it — or losing power — and re-running it continues from the
+first unfinished step and never overwrites another step's outputs.
+
+| Step | What it does |
+|---|---|
+| `00_smoke` | all five backbones × 1 epoch, then normalise the epoch budgets |
+| `10_seg_multitask` | 5-head U-Net (MA/HE/EX/SE/UNION) on FGADR+DDR+IDRiD, 2,244 imgs |
+| `11_seg_union` | 1-head union-only control, same 2,244 images |
+| `12_seg_eval` | per-lesion Dice/IoU on the 436-image held-out pool |
+| `13_pools` | five flat uint8 pools over all 106,630 grading images |
+| `14_pool_gate` | count + DRDataset-resolution + format + density gate (**hard**) |
+| `15_prune_pools` | re-verifies the gate, then drops superseded August pools |
+| `20_matrix` | 92 jobs in priority order → `matrix_results.jsonl` |
+| `30_analysis` | collect / bootstrap / calibration / summary tables |
+
+`scripts/watchdog.sh` relaunches `runbook.sh` if it dies while no worker is
+running. Failures are soft by default: a step logs to
+`saved/logs/_runbook/<step>.log` and the runbook moves on; per-job failures
+append to `matrix_failures.jsonl` (cap 10) and the run still reaches analysis.
+
+### Auxiliary-channel prerequisites
+
+```bash
+# segmentation checkpoints (already covered by runbook steps 10-11), then:
+python -m src.segmentation.generate_pools_multitask \
+    --checkpoint saved/checkpoints/seg_multitask/best.pt \
+    --sources eyepacs aptos messidor2 ddr --mode soft
+```
+
+Pools are written **flat** (`data/processed/segmentation_pooled_ma/<basename>.png`),
+never per-source, because `DRDataset` resolves masks only as
+`<seg_dir>/<basename>` or `<seg_dir>/<stem>.png` and silently substitutes an
+all-zero channel on a miss. Always run the coverage gate before any 4ch/7ch
+training job.
+
+## Key design decisions
+
+- **Five backbones, three families** (CNN / ViT / hybrid), so neither the
+  channel question nor the calibration question can be answered as an
+  artifact of one architecture.
+- **CORN, not CORAL** — the 4 independent binary sub-problems are what make
+  *per-threshold* calibration analysis possible; CORAL's rank-consistent joint
+  decoder does not expose them.
+- **Two-phase schedule** — 5 epochs with a frozen backbone (head LR `1e-3`),
+  then 20 epochs full fine-tune (head `1.22e-4`, backbone `1.22e-5`, cosine,
+  `min_epochs 8`, `overfitting_patience 5`). All five model YAMLs are
+  normalised to this budget.
+- **Fixed test surface** — `data/splits/lodo_unbalanced/lodo_<source>_test_full.csv`
+  for every arm, variant and fold. The older `data/test/*/manifest.csv` files
+  are re-weighted and are never reported.
+- **Three class-balancing arms** — A: downsample to ≤3× rarest (deletes data);
+  B: keep everything, `1/√n` sampler; C: keep everything, sampler capped at
+  3× rarest. B vs C is the clean ratio comparison; A vs C additionally differs
+  in epoch length and is reported with that caveat.
+- **Segmentation** — one 5-head U-Net (EfficientNet-B4 encoder) trained once on
+  FGADR + DDR + IDRiD (2,244 images) and reused for all four grading folds, plus
+  a 1-head union-only control on the same images so "4 separate vs 1 fused
+  mask" is not confounded by training-set size.
+- **Soft, not binarised** — pools are `uint8(prob*255)`. Measured rationale in
+  `docs/methodology.md` §6.4 and `saved/logs/_runbook/probe_heads.json`.
+- **Primary metric is QWK**, with per-class F1 reported alongside because a
+  balancing scheme that lifts QWK by collapsing Mild is not an improvement.
+- **Threshold calibration** — fit on the *validation* set only
+  (`src.eval.calibrate_thresholds`), never on the test set.
 
 ## Setup
 
@@ -18,147 +152,16 @@ construction all hard-fail on any other label cardinality.**
 pip install -r requirements.txt --break-system-packages
 ```
 
-Kaggle API credentials required for dataset downloads — set up
-`~/.kaggle/kaggle.json` per https://www.kaggle.com/docs/api. For the
-EyePACS and APTOS competitions specifically, you must also click
-"I Understand and Accept" on each competition's Kaggle page before the
-API will allow downloads.
+Kaggle API credentials are required for dataset downloads
+(`~/.kaggle/kaggle.json`, per https://www.kaggle.com/docs/api). For the EyePACS
+and APTOS competitions you must also click "I Understand and Accept" on each
+competition's page before the API will allow downloads.
 
-## Pipeline
+## Data licences
 
-All commands live under `src/` — there is no `scripts/` directory.
-The data pipeline is one CLI with subcommands; training is one entry point.
-
-```bash
-# 1. Build raw manifests from downloaded datasets (EyePACS, APTOS, Messidor-2)
-python -m src.data.cli manifests --dataset all
-
-# 2. One-shot image preprocessing (border crops, CLAHE, etc.)
-python -m src.data.cli preprocess --dataset all
-
-# 3. Build LODO splits (3 folds × 4 CSVs each)
-python -m src.data.cli splits
-
-# 4. (Optional) Pre-compute segmentation masks for the 4-channel pipeline.
-#    If DRIVE (data/raw/drive/) AND IDRiD (data/raw/A. Segmentation/) are present,
-#    the U-Net is fine-tuned on their union first. Then masks are generated
-#    for all three grading datasets into data/processed/segmentation/<source>/.
-python -m src.data.cli segmentation --datasets eyepacs aptos messidor2
-
-# 5. Generate the LODO configs split by axis:
-#    configs/models/<arch>.yaml      (5 files — what the model is)
-#    configs/lodo/<holdout>.yaml     (3 files — which source is held out)
-#    The 5×3 = 15 training runs are constructed at invocation time by
-#    `src.train --model-config X --lodo-config Y` (deep-merge).
-python -m src.data.lodo_configs
-# (optionally: --archs convnext_tiny swinv2_base_window12to24_192to384)
-
-# 6. Train. One entry point, two flags. Run-name is derived deterministically
-#    as f"lodo_{holdout}_{arch}", so checkpoint/log paths are predictable.
-#    To retrain from scratch: rm -rf saved/checkpoints/<run_name>* saved/logs/<run_name>*
-python -m src.train \
-    --model-config configs/models/convnext_tiny.yaml \
-    --lodo-config configs/lodo/eyepacs.yaml
-
-# 7. Evaluate a single checkpoint on any split (--tta for Test-Time Augmentation)
-python -m src.eval.evaluate \
-    --checkpoint saved/checkpoints/lodo_eyepacs_convnext_tiny_best.pt \
-    --manifest data/splits/lodo_eyepacs_test_matched.csv \
-    --tta
-
-# 8. Calibrate decision thresholds (probability → ordinal class) on a holdout
-python -m src.eval.calibrate_thresholds \
-    --checkpoint saved/checkpoints/lodo_eyepacs_convnext_tiny_best.pt \
-    --val-manifest data/splits/lodo_eyepacs_val.csv
-
-# 9. Ensemble evaluation (average probabilities across architectures)
-python -m src.ensemble.evaluate \
-    --checkpoints saved/checkpoints/lodo_eyepacs_convnext_tiny_best.pt \
-                  saved/checkpoints/lodo_eyepacs_swinv2_base_window12to24_192to384_best.pt \
-    --manifest data/splits/lodo_eyepacs_test_matched.csv \
-    --tta
-```
-
-## Structure
-
-Pearl-style: everything lives under `src/`. No top-level `scripts/`
-directory — entry points are `python -m <module>` invocations of library
-code, not free-standing scripts.
-
-```text
-gradeeye/
-│
-├── README.md
-├── context.md                     # Session persistence (read this after compaction)
-├── requirements.txt
-│
-├── configs/                       # LODO configs split by axis
-│   ├── models/                    #   5 model yamls — what the model is
-│   └── lodo/                      #   3 LODO yamls — which source is held out
-│
-├── data/
-│   ├── raw/                       # Downloaded raw datasets (eyepacs/aptos/messidor2)
-│   ├── processed/                 # Precomputed images, manifests, segmentation masks
-│   │   └── segmentation/          # Per-source vessel/lesion masks (one dir per source)
-│   └── splits/                    # LODO CSVs: train/val/test_full/test_matched per fold
-│
-├── docs/
-│   └── methodology.md             # Full methodology writeup (CORN, preprocessing, 4-channel seg, LODO)
-│
-├── saved/
-│   ├── checkpoints/               # Model checkpoints (EMA weights + arch metadata)
-│   └── logs/                      # Per-run training CSV logs + epoch metrics
-│
-└── src/
-    ├── train.py                   # Unified training entry point (LODO pipeline)
-    │
-    ├── augmentation/              # Train/eval transforms (incl. _MaskSafeCompose for 4-ch), MixUp
-    ├── data/
-    │   ├── _00_manifests.py       # Build per-source (image_path, label) CSVs
-    │   ├── _01_preprocess.py      # Crop/resize/CLAHE/filter pipeline
-    │   ├── lodo_split.py          # LODO 5-class cross-domain split builder
-    │   ├── lodo_configs.py        # Generate 5×3 = 15 LODO configs
-    │   ├── cli.py                 # Unified data CLI (manifests/preprocess/segmentation/splits)
-    │   ├── datasets.py            # DRDataset (3-ch or 4-ch via seg_dir)
-    │   └── _03_segmentation.py    # U-Net fine-tune (DRIVE+IDRiD) + mask inference
-    ├── eval/                      # Single-model eval, threshold calibration, metrics, TTA
-    ├── ensemble/                  # Multi-checkpoint probability averaging + eval
-    ├── losses/                    # CORN ordinal loss + per-threshold class weighting
-    ├── models/                    # ConvNeXt-Tiny / DeiT-III / MaxViT / SwinV2 + CBAM + projection head
-    │   └── segmentation.py        # U-Net (EfficientNet-B0 encoder) for vessel/lesion masks
-    ├── preprocessing/             # Border crop, Ben Graham, green-CLAHE, circular mask, ImageNet norm
-    └── training/                  # Trainer, AdamW + cosine LR, sqrt-freq sampler, EMA, checkpoint I/O
-```
-
-## Key design decisions
-
-- **5 backbones**: ConvNeXt-Tiny / ConvNeXt-Small / DeiT-III-Small /
-  MaxViT-Tiny / SwinV2-Base. The LODO matrix (5 × 3 = 15 training runs)
-  lets us measure cross-domain transfer per-architecture. The 15 runs
-  are constructed at invocation time from 5 model yamls (`configs/models/`)
-  + 3 LODO yamls (`configs/lodo/`) — not 15 monolithic configs on disk.
-- **Attention**: CBAM inserted into the last 2 backbone stages only.
-- **Ordinal head**: CORN (not CORAL/CORAL^±) — structural rank-consistency via
-  conditional training on 4 binary sub-problems (y>0, y>1, y>2, y>3).
-- **Primary metric**: Quadratic Weighted Kappa (QWK), not accuracy.
-- **LODO evaluation**: EyePACS / APTOS / Messidor-2 each held out in turn.
-  Train pool = the other two. Cross-domain transfer is the real test —
-  a model that nails EyePACS but collapses on Messidor-2 is overfit to
-  EyePACS camera/center priors.
-- **Two-phase pipeline**: Frozen-head warmup (5 epochs) → full fine-tune
-  (35 epochs), all on the LODO train pool. Single config per fold; no
-  separate APTOS fine-tune phase (caused overfitting in legacy 3-phase setup).
-- **Segmentation (4th channel)**: Auxiliary U-Net fine-tuned on DRIVE vessels
-  ∪ IDRiD lesions → per-source inference masks pre-computed into
-  `data/processed/segmentation/<source>/`. Grader backbone accepts
-  4-channel input; first-conv weights initialized as RGB-mean for the
-  additional channel. Toggleable via `model.in_chans: 3` + `seg_dir` removed.
-- **Class imbalance**: inverse-sqrt-frequency WeightedRandomSampler in
-  Phase 2 + per-threshold inverse_sqrt weights in CORN loss.
-- **Threshold calibration**: After training, fit per-threshold decision
-  cutoffs on the LODO val set (not the test set!) via
-  `src.eval.calibrate_thresholds` — needed because CORN's conditional
-  probabilities are not naturally calibrated as a 5-way classifier.
-- **Domain shift**: Mitigated by multi-domain training + 4-channel anatomical
-  prior, NOT by camera-jitter augmentation (tested empirically: hurts both
-  APTOS and Messidor-2 zero-shot).
+FGADR is available **for non-commercial research purposes only** and any public
+text using it must cite Zhou, Wang, Huang, Cui & Shao,
+*A Benchmark for Studying Diabetic Retinopathy: Segmentation, Grading, and
+Transferability* (arXiv:2008.09772). FGADR images and the FGADR-derived mask
+pools are never uploaded to a public host. Full terms and the downstream
+publishing implications: `docs/methodology.md` §10.

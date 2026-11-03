@@ -6,5 +6,5 @@
 # Usage: bash scripts/_pvrun.sh scripts/foo.py [args...]
 set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export PYTHONPATH=/home/farhan/my-projects/.venv/lib/python3.12/site-packages
+export PYTHONPATH="$SCRIPT_DIR/../.venv/lib/python3.12/site-packages"
 exec /usr/bin/python3.12 "$@"

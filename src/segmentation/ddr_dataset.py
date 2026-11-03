@@ -5,7 +5,7 @@ Reads the DDR lesion_segmentation subset (757 fundus images) and returns
 (image, mask) pairs where the mask is the union of all lesion TIFs for that
 image (binary: any-lesion / no-lesion).
 
-Layout expected on disk (matches /home/farhan/my-projects/gradeeye/data/ddr):
+Layout expected on disk (matches <repo>/data/raw):
 
     DDR-dataset/lesion_segmentation/
         train/
@@ -34,8 +34,8 @@ import torch
 from torch.utils.data import Dataset
 
 
-DDR_ROOT_DEFAULT = (
-    "/home/farhan/my-projects/gradeeye/data/ddr/DDR-dataset/lesion_segmentation"
+DDR_ROOT_DEFAULT = str(
+    Path(__file__).resolve().parents[2] / "data/raw/DDR-dataset/lesion_segmentation"
 )
 LESION_TYPES = ("EX", "HE", "MA", "SE")
 IMAGENET_MEAN = (0.485, 0.456, 0.406)

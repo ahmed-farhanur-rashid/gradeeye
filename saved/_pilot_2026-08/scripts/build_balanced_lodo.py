@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedShuffleSplit
 
-ROOT = Path("/home/farhan/my-projects/gradeeye")
+ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data/raw"
 TEMP = ROOT / "data/temp"
 TRAIN_DIR = ROOT / "data/train"

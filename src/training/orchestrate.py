@@ -64,9 +64,51 @@ def set_seed(seed: int = 42) -> None:
     torch.cuda.manual_seed_all(seed)
 
 
+def _capped_class_weights(class_counts: np.ndarray, cap_ratio: float) -> np.ndarray:
+    """Per-class sampling weights that cap every class at ``cap_ratio`` x
+    the rarest *non-empty* class.
+
+    With count c_k for class k and m = min over non-empty classes:
+
+        target_k = min(c_k, floor(m * cap_ratio))
+        w_k      = target_k / c_k
+
+    ``WeightedRandomSampler`` draws class k with probability
+    ``c_k * w_k / sum(c * w) = target_k / sum(target)``, so the realised
+    class ratio equals arm A's post-deletion ratio — but every image stays
+    in the dataset (arm A physically deletes the surplus majority images).
+    """
+    counts = np.asarray(class_counts, dtype=np.float64)
+    non_empty = counts[counts > 0]
+    if non_empty.size == 0:
+        return np.ones_like(counts)
+    cap = max(1.0, float(np.min(non_empty)) * float(cap_ratio))
+    target = np.minimum(counts, cap)
+    weights = np.divide(target, counts,
+                        out=np.ones_like(target), where=counts > 0)
+    weights[counts == 0] = 0.0
+    return weights
+
+
 def build_dataloaders(manifest_train, manifest_val, aug_strength, batch_size,
-                       seg_dir=None, img_size=None, use_sqrt_sampler=False):
-    """Build train/val dataloaders. Optionally uses sqrt-frequency WeightedRandomSampler."""
+                       seg_dir=None, img_size=None, use_sqrt_sampler=False,
+                       sampler=None, sampler_cap_ratio=3.0):
+    """Build train/val dataloaders.
+
+    ``sampler`` selects the class-imbalance handling strategy and overrides
+    ``use_sqrt_sampler`` when set:
+
+        "none"    plain shuffle (arms: nothing)
+        "sqrt"    WeightedRandomSampler, weight = 1/sqrt(count)      (arm B)
+        "capped"  WeightedRandomSampler, weights that cap every class at
+                  ``sampler_cap_ratio`` x the rarest class while keeping the
+                  FULL image pool in the dataset                         (arm C)
+
+    Arm C keeps ``num_samples = len(train_ds)`` so its epoch length and
+    gradient-step count are identical to arm B; the only difference between
+    B and C is therefore the class ratio.  Unlike arm A, no images are
+    deleted.
+    """
     # Count aux channels so the transform split knows how many extras to
     # keep out of the color-jitter path. 0 for RGB-only, 1 for 4ch, 2 for 5ch.
     if isinstance(seg_dir, (list, tuple)):
@@ -87,14 +129,23 @@ def build_dataloaders(manifest_train, manifest_val, aug_strength, batch_size,
         seg_dir=seg_dir,
     )
 
-    sampler = None
+    if sampler is None:
+        sampler = "sqrt" if use_sqrt_sampler else "none"
+
+    sampler_obj = None
     shuffle = True
-    if use_sqrt_sampler:
+    if sampler != "none":
         labels = train_ds.get_labels().astype(np.int64)
         class_counts = np.bincount(labels, minlength=NUM_CLASSES)
-        class_weights = 1.0 / np.sqrt(np.maximum(class_counts, 1))
+        if sampler == "sqrt":
+            class_weights = 1.0 / np.sqrt(np.maximum(class_counts, 1))
+        elif sampler == "capped":
+            class_weights = _capped_class_weights(class_counts, sampler_cap_ratio)
+        else:
+            raise ValueError(f"Unknown sampler {sampler!r} "
+                             f"(expected none|sqrt|capped)")
         sample_weights = class_weights[labels]
-        sampler = torch.utils.data.WeightedRandomSampler(
+        sampler_obj = torch.utils.data.WeightedRandomSampler(
             weights=sample_weights.tolist(),
             num_samples=len(train_ds),
             replacement=True,
@@ -102,7 +153,7 @@ def build_dataloaders(manifest_train, manifest_val, aug_strength, batch_size,
         shuffle = False
 
     train_loader = torch.utils.data.DataLoader(
-        train_ds, batch_size=batch_size, shuffle=shuffle, sampler=sampler,
+        train_ds, batch_size=batch_size, shuffle=shuffle, sampler=sampler_obj,
         num_workers=NUM_DATALOADER_WORKERS,
         pin_memory=True, drop_last=True,
         persistent_workers=True,
@@ -160,10 +211,13 @@ def _run_phase(model, phase_name: str, phase_cfg: dict, run_cfg: dict, device,
     seg_dir = phase_cfg.get("seg_dir", None)
     img_size = phase_cfg.get("img_size") or run_cfg.get("model", {}).get("img_size")
     use_sqrt_sampler = phase_cfg.get("use_sqrt_sampler", False)
+    sampler = phase_cfg.get("sampler", None)
+    sampler_cap_ratio = float(phase_cfg.get("sampler_cap_ratio", 3.0))
 
     train_loader, val_loader, train_ds = build_dataloaders(
         manifest_train, manifest_val, aug_strength, batch_size,
         seg_dir=seg_dir, img_size=img_size, use_sqrt_sampler=use_sqrt_sampler,
+        sampler=sampler, sampler_cap_ratio=sampler_cap_ratio,
     )
 
     freeze = phase_cfg.get("freeze_backbone", False)

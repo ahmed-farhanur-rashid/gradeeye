@@ -90,6 +90,10 @@ def main():
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--per-class", type=int, default=10)
     parser.add_argument("--img-size", type=int, default=384)
+    parser.add_argument("--manifest-dir", default="data/splits/lodo_unbalanced",
+                        help="Directory holding lodo_<source>_test_full.csv. "
+                             "Defaults to the true (natural-distribution) "
+                             "held-out test surface.")
     parser.add_argument("--save-dir", default=None,
                         help="If set, write side-by-side visualizations here")
     args = parser.parse_args()
@@ -99,8 +103,15 @@ def main():
     print(f"loaded {args.checkpoint} val_iou={ckpt.get('val_iou'):.4f}")
 
     all_results = []
-    for source in ("eyepacs", "aptos", "messidor2"):
-        manifest = f"data/test/{source}/manifest.csv"
+    for source in ("eyepacs", "aptos", "messidor2", "ddr"):
+        # Use the TRUE held-out test surface, not data/test/<source>/manifest.csv
+        # (which is re-weighted to 27/27/27/9.8/9.0 on EyePACS and would make
+        # detection rates look far better than they are on the natural
+        # 73.7/7.0/14.8/2.4/2.2 distribution).
+        manifest = f"{args.manifest_dir}/lodo_{source}_test_full.csv"
+        if not Path(manifest).is_file():
+            print(f"SKIP {source}: {manifest} not found")
+            continue
         samples = stratified_sample(manifest, per_class=args.per_class)
         print(f"\n{source}: {len(samples)} samples")
         results = evaluate(model, samples, device, threshold=args.threshold,

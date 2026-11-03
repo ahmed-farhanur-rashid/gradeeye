@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path("/home/farhan/my-projects/gradeeye")
+ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_ROOT = ROOT / "data/processed"
 
 SOURCE_PATTERNS = {

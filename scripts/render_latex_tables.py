@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-REPO = Path("/home/farhan/my-projects/gradeeye")
+REPO = Path(__file__).resolve().parents[1]
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Table 1: Per-(variant, fold) QWK with bootstrap 95% CIs (ConvNeXt-Tiny)

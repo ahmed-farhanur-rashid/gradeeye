@@ -17,10 +17,14 @@ model:
   in_chans: 3
   img_size: 384
 phases:
+  # batch_size measured 2026-09-27 on the RTX 5070 Ti (15.47 GiB): a full
+  # train step at 384^2 peaks at 9.9 GiB for bs=4 and OOMs at bs=6 and above.
+  # All other backbones use 32/24 or 16/8; swinv2 cannot, and the run_matrix
+  # OOM-retry (2 halvings from 32) would still end at an OOM batch size.
   phase1_frozen:
     freeze_backbone: true
     aug_strength: light
-    batch_size: 64
+    batch_size: 4
     num_epochs: 5
     head_lr: 0.001
     warmup_epochs: 1
@@ -30,14 +34,14 @@ phases:
   phase2_full_training:
     freeze_backbone: false
     aug_strength: light
-    batch_size: 8
-    num_epochs: 35
+    batch_size: 4
+    num_epochs: 20
     head_lr: 5.0e-05
     backbone_lr: 5.0e-06
     weight_decay: 0.01
     warmup_epochs: 2
     scheduler: cosine
     min_epochs: 8
-    overfitting_patience: 7
+    overfitting_patience: 5
     img_size: 384
     use_sqrt_sampler: true

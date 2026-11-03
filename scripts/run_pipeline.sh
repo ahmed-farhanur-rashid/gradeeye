@@ -5,7 +5,7 @@ set -e
 
 cd "$(dirname "$0")/.."
 
-VENV_PYTHON="/home/farhan/my-projects/.venv/bin/python"
+VENV_PYTHON="$(pwd)/.venv/bin/python"
 
 echo "=== Step 1: Build manifests from raw data ==="
 $VENV_PYTHON -m src.data.cli manifests --dataset all

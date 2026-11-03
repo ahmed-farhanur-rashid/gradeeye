@@ -14,7 +14,7 @@ from src.data._05_dataset import DRDataset
 from src.models.corn import corn_predict_probas
 from src.training.checkpoint_io import load_model_from_checkpoint
 
-ROOT = Path("/home/farhan/my-projects/gradeeye")
+ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs/lodo_balanced_diagnostics"
 DOCS.mkdir(parents=True, exist_ok=True)
 

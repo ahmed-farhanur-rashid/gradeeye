@@ -58,7 +58,10 @@ def _deep_merge(base: dict, override: dict) -> dict:
 # they can compose with any backbone without overriding its hyperparams.
 _VARIANT_ALLOWED_TOP_LEVEL = {"model", "phases", "log_dir", "checkpoint_dir"}
 _VARIANT_ALLOWED_MODEL_KEYS = {"in_chans"}
-_VARIANT_ALLOWED_PHASE_KEYS = {"seg_dir"}
+# `seg_dir` is the channel axis. `sampler` / `sampler_cap_ratio` are the
+# class-imbalance axis (arm C) and are phase-scoped because phase 1 runs
+# without a sampler by design while phase 2 uses one.
+_VARIANT_ALLOWED_PHASE_KEYS = {"seg_dir", "sampler", "sampler_cap_ratio"}
 
 
 def _filter_variant(variant_cfg: dict) -> dict:

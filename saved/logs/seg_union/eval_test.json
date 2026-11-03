@@ -1,0 +1,51 @@
+{
+  "checkpoint": "saved/checkpoints/seg_union/best.pt",
+  "heads": 1,
+  "n_test": 436,
+  "test": {
+    "mean_dice": 0.2947318069551183,
+    "union_dice": 0.2947318069551183,
+    "per_head": {
+      "UNION": {
+        "dice": 0.2947318069551183,
+        "iou": 0.1846603648073372,
+        "n_eval": 435
+      }
+    }
+  },
+  "by_source": {
+    "fgadr": {
+      "mean_dice": 0.31521535766580716,
+      "union_dice": 0.31521535766580716,
+      "per_head": {
+        "UNION": {
+          "dice": 0.31521535766580716,
+          "iou": 0.20287461228709402,
+          "n_eval": 183
+        }
+      }
+    },
+    "ddr": {
+      "mean_dice": 0.2701589854558309,
+      "union_dice": 0.2701589854558309,
+      "per_head": {
+        "UNION": {
+          "dice": 0.2701589854558309,
+          "iou": 0.164779870112737,
+          "n_eval": 225
+        }
+      }
+    },
+    "idrid": {
+      "mean_dice": 0.36067235911334,
+      "union_dice": 0.36067235911334,
+      "per_head": {
+        "UNION": {
+          "dice": 0.36067235911334,
+          "iou": 0.22687904040018717,
+          "n_eval": 27
+        }
+      }
+    }
+  }
+}

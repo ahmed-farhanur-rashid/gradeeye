@@ -1,0 +1,482 @@
+{
+  "baseline_3ch__convnext_tiny__aptos__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.4975423265974877,
+        "ece_raw": 0.1865776263702313,
+        "temperature": 0.6953901327058639,
+        "ece_per_threshold_t": 0.1670543318897238,
+        "delta": -0.01952329448050749
+      },
+      {
+        "threshold": 2,
+        "prev": 0.3948661933369743,
+        "ece_raw": 0.23490869034547615,
+        "temperature": 1.9381822554793362,
+        "ece_per_threshold_t": 0.24377212876431148,
+        "delta": 0.008863438418835329
+      },
+      {
+        "threshold": 3,
+        "prev": 0.1310759148006554,
+        "ece_raw": 0.20012796157386087,
+        "temperature": 1.8951365357108596,
+        "ece_per_threshold_t": 0.24171733908906956,
+        "delta": 0.04158937751520869
+      },
+      {
+        "threshold": 4,
+        "prev": 0.0764609503003823,
+        "ece_raw": 0.2386392169387361,
+        "temperature": 1.2006317628468253,
+        "ece_per_threshold_t": 0.24493410870598176,
+        "delta": 0.006294891767245653
+      }
+    ],
+    "global": {
+      "temperature": 19.99999999999713,
+      "ece_global": 0.3512328800355223
+    }
+  },
+  "baseline_3ch__convnext_tiny__ddr__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.49017728797316723,
+        "ece_raw": 0.06457786811814674,
+        "temperature": 0.7389025329972708,
+        "ece_per_threshold_t": 0.03229054251901703,
+        "delta": -0.03228732559912971
+      },
+      {
+        "threshold": 2,
+        "prev": 0.4395463983389235,
+        "ece_raw": 0.026394682436273527,
+        "temperature": 0.9378132300862149,
+        "ece_per_threshold_t": 0.019756988022231,
+        "delta": -0.0066376944140425255
+      },
+      {
+        "threshold": 3,
+        "prev": 0.08800511100463185,
+        "ece_raw": 0.13807974693675837,
+        "temperature": 0.9301880489199003,
+        "ece_per_threshold_t": 0.13016319420854477,
+        "delta": -0.007916552728213594
+      },
+      {
+        "threshold": 4,
+        "prev": 0.06915828142469255,
+        "ece_raw": 0.2943036016055978,
+        "temperature": 0.9331871700540104,
+        "ece_per_threshold_t": 0.2879789479665507,
+        "delta": -0.006324653639047106
+      }
+    ],
+    "global": {
+      "temperature": 15.61647447562039,
+      "ece_global": 0.3579004327339353
+    }
+  },
+  "baseline_3ch__convnext_tiny__eyepacs__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.2621135938310297,
+        "ece_raw": 0.3020220783559212,
+        "temperature": 4.10598878899078,
+        "ece_per_threshold_t": 0.25821442311772624,
+        "delta": -0.043807655238194965
+      },
+      {
+        "threshold": 2,
+        "prev": 0.19280286803003313,
+        "ece_raw": 0.1946077603338699,
+        "temperature": 0.7828602927204598,
+        "ece_per_threshold_t": 0.17155155534591313,
+        "delta": -0.02305620498795677
+      },
+      {
+        "threshold": 3,
+        "prev": 0.045410475524790876,
+        "ece_raw": 0.3213062151891546,
+        "temperature": 0.43267328411748684,
+        "ece_per_threshold_t": 0.22362935797483885,
+        "delta": -0.09767685721431574
+      },
+      {
+        "threshold": 4,
+        "prev": 0.021825888931478434,
+        "ece_raw": 0.268450270543127,
+        "temperature": 0.905369764115909,
+        "ece_per_threshold_t": 0.25628325635522226,
+        "delta": -0.012167014187904723
+      }
+    ],
+    "global": {
+      "temperature": 2.297923543123561,
+      "ece_global": 0.3213139487927462
+    }
+  },
+  "baseline_3ch__convnext_tiny__messidor2__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.44380733944954126,
+        "ece_raw": 0.07218451526255236,
+        "temperature": 1.1065966708654185,
+        "ece_per_threshold_t": 0.0623154081176382,
+        "delta": -0.009869107144914159
+      },
+      {
+        "threshold": 2,
+        "prev": 0.2809633027522936,
+        "ece_raw": 0.08368527216819721,
+        "temperature": 0.6381962165227223,
+        "ece_per_threshold_t": 0.030955671474059764,
+        "delta": -0.05272960069413744
+      },
+      {
+        "threshold": 3,
+        "prev": 0.06077981651376147,
+        "ece_raw": 0.11299472366707451,
+        "temperature": 0.43946288768469444,
+        "ece_per_threshold_t": 0.026593464488034766,
+        "delta": -0.08640125917903975
+      },
+      {
+        "threshold": 4,
+        "prev": 0.01834862385321101,
+        "ece_raw": 0.34143735712993284,
+        "temperature": 1.5802389663139391,
+        "ece_per_threshold_t": 0.37346421625540305,
+        "delta": 0.03202685912547021
+      }
+    ],
+    "global": {
+      "temperature": 3.5182767543874327,
+      "ece_global": 0.29043496509730476
+    }
+  },
+  "four_ch_union__convnext_tiny__aptos__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.4975423265974877,
+        "ece_raw": 0.18953434973222708,
+        "temperature": 0.5150051994909334,
+        "ece_per_threshold_t": 0.14675424879210353,
+        "delta": -0.04278010094012355
+      },
+      {
+        "threshold": 2,
+        "prev": 0.3948661933369743,
+        "ece_raw": 0.16130601714814316,
+        "temperature": 0.8950031684281531,
+        "ece_per_threshold_t": 0.1564821498911526,
+        "delta": -0.004823867256990549
+      },
+      {
+        "threshold": 3,
+        "prev": 0.1310759148006554,
+        "ece_raw": 0.17094272992597584,
+        "temperature": 0.9034344758002961,
+        "ece_per_threshold_t": 0.16107836221694538,
+        "delta": -0.009864367709030458
+      },
+      {
+        "threshold": 4,
+        "prev": 0.0764609503003823,
+        "ece_raw": 0.641207127243378,
+        "temperature": 19.99999999999713,
+        "ece_per_threshold_t": 0.440538143846224,
+        "delta": -0.20066898339715405
+      }
+    ],
+    "global": {
+      "temperature": 19.99999999999713,
+      "ece_global": 0.3806142050172828
+    }
+  },
+  "four_ch_union__convnext_tiny__ddr__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.49017728797316723,
+        "ece_raw": 0.10172736850793111,
+        "temperature": 0.8230319264312133,
+        "ece_per_threshold_t": 0.09769601615358799,
+        "delta": -0.004031352354343126
+      },
+      {
+        "threshold": 2,
+        "prev": 0.4395463983389235,
+        "ece_raw": 0.05648164347830413,
+        "temperature": 0.8296548345852222,
+        "ece_per_threshold_t": 0.04273542009651473,
+        "delta": -0.0137462233817894
+      },
+      {
+        "threshold": 3,
+        "prev": 0.08800511100463185,
+        "ece_raw": 0.2014246904100069,
+        "temperature": 0.9806083646158998,
+        "ece_per_threshold_t": 0.19869120020991485,
+        "delta": -0.002733490200092059
+      },
+      {
+        "threshold": 4,
+        "prev": 0.06915828142469255,
+        "ece_raw": 0.7322132935424123,
+        "temperature": 19.99999999999713,
+        "ece_per_threshold_t": 0.4596144747234401,
+        "delta": -0.2725988188189722
+      }
+    ],
+    "global": {
+      "temperature": 19.99999999999713,
+      "ece_global": 0.3643490188795832
+    }
+  },
+  "four_ch_union__convnext_tiny__eyepacs__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.2621135938310297,
+        "ece_raw": 0.27269650010893587,
+        "temperature": 3.208498346374488,
+        "ece_per_threshold_t": 0.26225569851961933,
+        "delta": -0.01044080158931654
+      },
+      {
+        "threshold": 2,
+        "prev": 0.19280286803003313,
+        "ece_raw": 0.03510497700863895,
+        "temperature": 1.2142039682808594,
+        "ece_per_threshold_t": 0.030397593102891224,
+        "delta": -0.004707383905747729
+      },
+      {
+        "threshold": 3,
+        "prev": 0.045410475524790876,
+        "ece_raw": 0.08293743764163553,
+        "temperature": 0.5993746734333842,
+        "ece_per_threshold_t": 0.01829714157153709,
+        "delta": -0.06464029607009844
+      },
+      {
+        "threshold": 4,
+        "prev": 0.021825888931478434,
+        "ece_raw": 0.20046201443551465,
+        "temperature": 0.8302119915524365,
+        "ece_per_threshold_t": 0.17628118972904025,
+        "delta": -0.024180824706474396
+      }
+    ],
+    "global": {
+      "temperature": 2.16996550067306,
+      "ece_global": 0.23048600102509423
+    }
+  },
+  "four_ch_union__convnext_tiny__messidor2__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.44380733944954126,
+        "ece_raw": 0.0323169633421466,
+        "temperature": 0.8722187711606656,
+        "ece_per_threshold_t": 0.03784149074085197,
+        "delta": 0.005524527398705369
+      },
+      {
+        "threshold": 2,
+        "prev": 0.2809633027522936,
+        "ece_raw": 0.18940081778025136,
+        "temperature": 0.6066450591738715,
+        "ece_per_threshold_t": 0.14723171519809067,
+        "delta": -0.042169102582160695
+      },
+      {
+        "threshold": 3,
+        "prev": 0.06077981651376147,
+        "ece_raw": 0.11515478767591332,
+        "temperature": 0.38979360338100166,
+        "ece_per_threshold_t": 0.009106926713607782,
+        "delta": -0.10604786096230553
+      },
+      {
+        "threshold": 4,
+        "prev": 0.01834862385321101,
+        "ece_raw": 0.6140538688552557,
+        "temperature": 19.99999999999713,
+        "ece_per_threshold_t": 0.49003665173279737,
+        "delta": -0.12401721712245833
+      }
+    ],
+    "global": {
+      "temperature": 9.251709526751688,
+      "ece_global": 0.36022413678411175
+    }
+  },
+  "seven_ch_lesions__convnext_tiny__aptos__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.4975423265974877,
+        "ece_raw": 0.213813347334031,
+        "temperature": 0.40930078666978975,
+        "ece_per_threshold_t": 0.16039483551302594,
+        "delta": -0.05341851182100507
+      },
+      {
+        "threshold": 2,
+        "prev": 0.3948661933369743,
+        "ece_raw": 0.19998208094837885,
+        "temperature": 0.8258578314821384,
+        "ece_per_threshold_t": 0.19740543903957267,
+        "delta": -0.0025766419088061876
+      },
+      {
+        "threshold": 3,
+        "prev": 0.1310759148006554,
+        "ece_raw": 0.24183539205532398,
+        "temperature": 0.8033862206610565,
+        "ece_per_threshold_t": 0.22190429154569813,
+        "delta": -0.01993110050962585
+      },
+      {
+        "threshold": 4,
+        "prev": 0.0764609503003823,
+        "ece_raw": 0.48228573549695514,
+        "temperature": 19.99999999999713,
+        "ece_per_threshold_t": 0.42783764346543135,
+        "delta": -0.05444809203152379
+      }
+    ],
+    "global": {
+      "temperature": 19.99999999999713,
+      "ece_global": 0.3731906824375237
+    }
+  },
+  "seven_ch_lesions__convnext_tiny__ddr__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.49017728797316723,
+        "ece_raw": 0.06037518326916017,
+        "temperature": 0.9458533387524487,
+        "ece_per_threshold_t": 0.06302115774042284,
+        "delta": 0.00264597447126267
+      },
+      {
+        "threshold": 2,
+        "prev": 0.4395463983389235,
+        "ece_raw": 0.042338480702572366,
+        "temperature": 0.9093484045705479,
+        "ece_per_threshold_t": 0.037822380185243386,
+        "delta": -0.00451610051732898
+      },
+      {
+        "threshold": 3,
+        "prev": 0.08800511100463185,
+        "ece_raw": 0.12221979112357657,
+        "temperature": 1.0288608386835896,
+        "ece_per_threshold_t": 0.12540195531702575,
+        "delta": 0.0031821641934491746
+      },
+      {
+        "threshold": 4,
+        "prev": 0.06915828142469255,
+        "ece_raw": 0.11349125023467314,
+        "temperature": 0.7561610594866709,
+        "ece_per_threshold_t": 0.07384814406618437,
+        "delta": -0.039643106168488776
+      }
+    ],
+    "global": {
+      "temperature": 6.596029662356777,
+      "ece_global": 0.30641952955017393
+    }
+  },
+  "seven_ch_lesions__convnext_tiny__eyepacs__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.2621135938310297,
+        "ece_raw": 0.38096134510618757,
+        "temperature": 18.697294051282107,
+        "ece_per_threshold_t": 0.25050531916415675,
+        "delta": -0.13045602594203082
+      },
+      {
+        "threshold": 2,
+        "prev": 0.19280286803003313,
+        "ece_raw": 0.09053812198063728,
+        "temperature": 1.1991499168937678,
+        "ece_per_threshold_t": 0.10865790917014638,
+        "delta": 0.0181197871895091
+      },
+      {
+        "threshold": 3,
+        "prev": 0.045410475524790876,
+        "ece_raw": 0.16445697612431515,
+        "temperature": 0.5917773441654409,
+        "ece_per_threshold_t": 0.09969004641543748,
+        "delta": -0.06476692970887767
+      },
+      {
+        "threshold": 4,
+        "prev": 0.021825888931478434,
+        "ece_raw": 0.06779297210412578,
+        "temperature": 0.9508684353213437,
+        "ece_per_threshold_t": 0.06331328754533724,
+        "delta": -0.004479684558788541
+      }
+    ],
+    "global": {
+      "temperature": 3.13370885310931,
+      "ece_global": 0.27484392749872855
+    }
+  },
+  "seven_ch_lesions__convnext_tiny__messidor2__s42": {
+    "per_threshold": [
+      {
+        "threshold": 1,
+        "prev": 0.44380733944954126,
+        "ece_raw": 0.08491291882418985,
+        "temperature": 1.1740915631311069,
+        "ece_per_threshold_t": 0.06725281659493446,
+        "delta": -0.01766010222925539
+      },
+      {
+        "threshold": 2,
+        "prev": 0.2809633027522936,
+        "ece_raw": 0.14588367703174232,
+        "temperature": 0.5588071167764088,
+        "ece_per_threshold_t": 0.08337155955467472,
+        "delta": -0.0625121174770676
+      },
+      {
+        "threshold": 3,
+        "prev": 0.06077981651376147,
+        "ece_raw": 0.20541437054821932,
+        "temperature": 0.30093779025473644,
+        "ece_per_threshold_t": 0.04464387710700956,
+        "delta": -0.16077049344120975
+      },
+      {
+        "threshold": 4,
+        "prev": 0.01834862385321101,
+        "ece_raw": 0.5303154635550711,
+        "temperature": 19.99999999999713,
+        "ece_per_threshold_t": 0.4849179512855609,
+        "delta": -0.045397512269510165
+      }
+    ],
+    "global": {
+      "temperature": 3.780402098220934,
+      "ece_global": 0.31999775871147207
+    }
+  }
+}

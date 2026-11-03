@@ -1,0 +1,26 @@
+# ARM C — the class-imbalance fix without deleting any data.
+#
+#   arm A (August "balanced") : delete every class above 3x the rarest.
+#                               APTOS fold: 92,671 -> 4,887 images.
+#   arm B (August "unbalanced"): keep everything, sqrt-frequency sampler.
+#   arm C (this file)          : keep everything (92,671), but weight the
+#                               sampler so every class is capped at 3x the
+#                               rarest class — the same realised ratio as
+#                               arm A, with ZERO images deleted.
+#
+# `num_samples` stays at len(train_ds), so arm C and arm B have the same
+# epoch length and the same number of gradient steps per epoch. The ONLY
+# difference between B and C is therefore the class ratio.
+#
+# Phase 1 runs with no sampler (matching arms A and B). Arm C is applied to
+# phase 2 only, which is where the class ratio actually bites.
+#
+# Judged on per-class F1 / recall FIRST, QWK second.
+log_dir: saved/logs/arm_c_capped_sampler
+checkpoint_dir: saved/checkpoints/arm_c_capped_sampler
+phases:
+  phase1_frozen:
+    sampler: none
+  phase2_full_training:
+    sampler: capped
+    sampler_cap_ratio: 3.0

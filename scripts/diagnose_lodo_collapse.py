@@ -24,7 +24,7 @@ from src.eval.probability_calibration import NUM_CLASSES, NUM_THRESHOLDS
 from src.models.corn import corn_predict_probas
 from src.training.checkpoint_io import load_model_from_checkpoint
 
-ROOT = Path("/home/farhan/my-projects/gradeeye")
+ROOT = Path(__file__).resolve().parents[1]
 SPLITS = ROOT / "data/splits"
 CKPT_ROOT = ROOT / "saved/checkpoints"
 DOCS = ROOT / "docs" / "lodo_diagnostics"

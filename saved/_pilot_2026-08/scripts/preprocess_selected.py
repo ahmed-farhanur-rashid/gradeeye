@@ -22,7 +22,7 @@ from src.preprocessing.crop_and_resize import crop_pad_resize
 from src.preprocessing.color_correction import color_correction_pipeline
 from src.preprocessing.anisotropic_filter import apply_anisotropic_filter
 
-ROOT = Path("/home/farhan/my-projects/gradeeye")
+ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_ROOT = ROOT / "data/processed"
 PROCESSED_ROOT.mkdir(parents=True, exist_ok=True)
 
