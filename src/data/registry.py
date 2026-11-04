@@ -232,8 +232,8 @@ def load_idrid(raw_root: str, opts: dict) -> tuple[pd.DataFrame, dict]:
         for r in read_csv_rows(root / "2. Groundtruths" / csv)[1:]:
             if len(r) < 2 or not _is_int(r[1]) or f"{r[0]}.jpg" not in have:
                 continue
-            rows.append(dict(image_id=r[0], source="idrid", label=int(r[1]), patient_id=None, group_key=None,
-                             raw_path=_rel(img_dir / f"{r[0]}.jpg"), official_split=split))
+            rows.append(dict(image_id=f"{split}_{r[0]}", source="idrid", label=int(r[1]), patient_id=None,
+                             group_key=None, raw_path=_rel(img_dir / f"{r[0]}.jpg"), official_split=split))
     info = dict(mapping=[("Retinopathy grade 0..4", "0..4", "used as given (macular-edema column ignored)")],
                 dropped={}, provenance="IDRiD part B (Disease Grading), train+test labels. Extra grading set only.")
     return _finish(rows, "idrid"), info

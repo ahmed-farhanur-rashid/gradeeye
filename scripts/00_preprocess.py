@@ -34,6 +34,8 @@ def main(argv=None) -> int:
                     choices=["records", "cache", "dups", "splits"])
     ap.add_argument("--datasets", nargs="+", default=None, help="restrict to these datasets (default: all in config)")
     ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--dry-run", action="store_true",
+                    help="inspect records and print estimated cache size + free disk without writing anything")
     ap.add_argument("--yes", action="store_true", help="confirm writing the cache/PNGs after seeing the size estimate")
     ap.add_argument("--force-cache", action="store_true", help="rebuild caches from scratch (never the default)")
     ap.add_argument("--ignore-disk-check", action="store_true")
@@ -49,6 +51,13 @@ def main(argv=None) -> int:
     workers = args.workers or int(cfg.get("workers", 8))
 
     records, _ = B.stage_records(cfg, args.datasets, verbose=True)
+
+    if args.dry_run:
+        P = B.out_paths(cfg)
+        est = B.estimate_sizes(cfg, records)
+        B.print_estimate(est, P["root"])
+        print("\n>> DRY RUN: nothing was written. Re-run with --yes to proceed.")
+        return 0
 
     if "cache" in args.stages:
         B.stage_cache(cfg, records, workers=workers, yes=args.yes, force=args.force_cache,

@@ -99,9 +99,9 @@ At no point during training, hyperparameter selection, early stopping, or post-h
 
 ## 5. Training Pools, Imbalance Handling, and Configurable Flags
 
-Two primary training pools are compared head-to-head across every backbone and fold:
+Two primary training pools are compared head-to-head across every backbone and fold. **Class weights are OFF by default (`imbalance_fix: none`) for both pools** so the main comparison isolates natural-proportion sampling vs. class-balanced sampling under the exact same plain CORN loss; per-threshold class weights (`class_weights`) and `sqrt_sampler` remain optional flags that are not part of the default comparison matrix:
 
-| Pool Name | Script | Training Images Used | Sampling Distribution | CORN Loss Weighting (`imbalance_fix`) | Optional Flags |
+| Pool Name | Script | Training Images Used | Sampling Distribution | CORN Loss Weighting (`imbalance_fix`) | Optional Flags (OFF by default) |
 |---|---|---|---|---|---|
 | **`unbalanced`** | `03_train_unbalanced.py` | $100\%$ of fold `train` pool | Natural dataset & class proportions (uniform permutation per epoch) | **Plain CORN (`none`) by default** | `imbalance_fix: class_weights` (default method `inverse_sqrt`) or `sqrt_sampler` ($p_i \propto 1/\sqrt{n_{y_i}}$) |
 | **`balanced`** | `04_train_balanced.py` | $100\%$ of fold `train` pool (`method: sampler`, default) | Class-balanced with replacement (`max_ratio: 1.0` draws all 5 classes equally; `num_samples = len(train)`) | **Plain CORN (`none`)** (combining `balanced` with `imbalance_fix != none` raises `ValueError`) | `balanced.max_ratio: 3.0` (caps oversampling ratio at $3\times$ rarest class); `balanced.method: downsample` |
@@ -219,7 +219,7 @@ To prevent post-hoc selection bias or test-set leakage, the following decision r
    - Before running the full 4-fold matrix, run `--pilot` (validation-only, `folds: [aptos]`, `patience: 100000`, `id_test`/`ood_test` never opened).
    - If the validation QWK curve peaks near `phase2_max_steps`, increase `phase2_max_steps`; if it plateaus early, set `phase2_max_steps` to $\sim 1.5\times$ the peak step on `val`.
 3. **What Counts as a Meaningful Difference Given Seed Noise:**
-   - For single-seed (`seeds: [42]`) comparisons, a difference between two variants/methods on a single fold is considered meaningful only if its 95% patient-clustered bootstrap confidence interval on the paired prediction difference excludes zero, and across the 4-fold LODO average only if the unweighted 4-fold mean QWK differs by $\ge 0.010$ with consistent sign on at least $3/4$ folds.
+   - For single-seed (`seeds: [42]`) comparisons, a difference between two configurations/methods on a single fold is considered meaningful only if its 95% patient-clustered bootstrap confidence interval on the paired prediction difference excludes zero, and across the 4-fold LODO average only if the unweighted 4-fold mean QWK differs by $\ge 0.010$ with consistent sign on at least $3/4$ folds.
    - When multi-seed runs (`--seeds 42 43 44`) are executed, a difference between two configurations is considered meaningful only if the difference in 4-fold mean QWK exceeds $2 \times \text{SD}_{\text{seed}}$ (twice the between-seed standard deviation). Single-model seed means/SDs (`seed_summary.csv`) and multi-seed probability ensembles (`seed_ensemble_metrics.csv`) are always reported in separate tables and never mixed.
 
 ---

@@ -1,6 +1,6 @@
 # GradeEye — Leave-One-Dataset-Out Diabetic Retinopathy Grading & CORN Calibration
 
-Clean, reproducible, step-based diabetic retinopathy (DR) grading and probability calibration pipeline across four public fundus datasets (`eyepacs`, `aptos`, `messidor2`, `ddr`), with optional multi-task lesion segmentation (`FGADR` + `IDRiD`) for 4-channel and 7-channel input variants.
+Clean, reproducible, step-based diabetic retinopathy (DR) grading and probability calibration pipeline across four public fundus datasets (`eyepacs`, `aptos`, `messidor2`, `ddr`), with optional multi-task lesion segmentation (`FGADR` + `IDRiD`) for 4-channel and 7-channel inputs.
 
 See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for the complete thesis-grade methods specification, mathematical definitions, pre-registered decision rules, and limitations.
 
@@ -53,18 +53,15 @@ All settings live in [configs/data.yaml](configs/data.yaml) and can be overridde
   - `ood_test`: 100% of held-out dataset $F$ (all official splits pooled, never re-split)
 
 ```bash
-# 1. Inspect raw dataset label mappings and class counts (read-only)
-../.venv/bin/python scripts/00_preprocess.py --stages records
+# 1. Inspect raw dataset label mappings, class counts, and cache size estimate (dry-run, read-only)
+../.venv/bin/python scripts/00_preprocess.py --dry-run
 
-# 2. Print estimated cache size and free disk space (exits without writing without --yes)
-../.venv/bin/python scripts/00_preprocess.py --stages cache
-
-# 3. Build pre-decoded memmap cache, pHash duplicate report, and LODO fold manifests
+# 2. Build pre-decoded memmap cache, pHash duplicate report, and LODO fold manifests
 ../.venv/bin/python scripts/00_preprocess.py --yes
 
-# 4. Generate class-balanced training sampling weights (method=sampler, max_ratio=1.0 default)
+# 3. Generate class-balanced training sampling weights (method=sampler, max_ratio=1.0 default)
 ../.venv/bin/python scripts/01_make_balanced.py
-# Optional variants:
+# Optional settings:
 ../.venv/bin/python scripts/01_make_balanced.py --max-ratio 3.0
 ../.venv/bin/python scripts/01_make_balanced.py --method downsample
 ```
@@ -97,8 +94,8 @@ All settings live in [configs/data.yaml](configs/data.yaml) and can be overridde
 Defaults live in [configs/train.yaml](configs/train.yaml) and per-backbone recipes in `configs/archs/<arch>.yaml`:
 - Default `archs`: `[convnext_tiny, deit3_small_patch16_384]` (`convnext_small` and `maxvit_tiny_tf_384` selectable via `--archs`).
 - Default `seeds`: `[42]` (multi-seed runs selectable via `--seeds 42 43 44`).
-- **Two compared pools:**
-  - `unbalanced` ([scripts/03_train_unbalanced.py](scripts/03_train_unbalanced.py)): all images in natural proportions, **plain CORN (`imbalance_fix: none`) by default**. Optional flags: `--set pools.unbalanced.imbalance_fix=class_weights` (default method `inverse_sqrt`; writes `(4, 2)` weight table and `w_pos_over_w_neg` to `meta.json`) or `sqrt_sampler`.
+- **Two compared pools (class weights are OFF by default — optional flag, not part of the main comparison):**
+  - `unbalanced` ([scripts/03_train_unbalanced.py](scripts/03_train_unbalanced.py)): all images in natural proportions, **plain CORN (`imbalance_fix: none`) by default**. Optional flags (off by default, not part of the main comparison): `--set pools.unbalanced.imbalance_fix=class_weights` (default method `inverse_sqrt`; writes `(4, 2)` weight table and `w_pos_over_w_neg` to `meta.json`) or `sqrt_sampler`.
   - `balanced` ([scripts/04_train_balanced.py](scripts/04_train_balanced.py)): class-balanced sampler (`max_ratio: 1.0`, all images kept, `num_samples == len(train)`), **plain CORN (`imbalance_fix: none`)**. Combining class weights with the balanced pool raises a `ValueError`.
 - **Selection metric:** `schedule.select_metric: qwk` (default) or `qwk_per_source_mean` (unweighted mean of validation QWK across the 3 source datasets). `ood_test` and `id_test` are evaluated **once** at the natural end of training using the best EMA checkpoint and are never used for selection.
 

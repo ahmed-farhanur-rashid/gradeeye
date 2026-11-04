@@ -155,6 +155,50 @@ def test_imbalance_weights_and_balanced_sampler_conflict_raises():
         check_imbalance_config("balanced", "class_weights", balanced_method="downsample")
 
 
+def test_default_imbalance_off_and_override_behavior():
+    base = base_config(None)
+    # 1. Default config gives imbalance_fix == "none" for BOTH pool=unbalanced and pool=balanced
+    cfg_unb = build_run_config(
+        base, [], arch="convnext_tiny", fold="aptos", seed=42, variant="3ch", pool="unbalanced",
+        smoke=False, pilot=False, profile=False
+    )
+    cfg_bal = build_run_config(
+        base, [], arch="convnext_tiny", fold="aptos", seed=42, variant="3ch", pool="balanced",
+        smoke=False, pilot=False, profile=False
+    )
+    assert cfg_unb["imbalance_fix"] == "none"
+    assert cfg_bal["imbalance_fix"] == "none"
+
+    # 2. --set pools.unbalanced.imbalance_fix=class_weights builds the weight table from TRAIN labels only
+    cfg_unb_cw = build_run_config(
+        base, ["pools.unbalanced.imbalance_fix=class_weights"],
+        arch="convnext_tiny", fold="aptos", seed=42, variant="3ch", pool="unbalanced",
+        smoke=False, pilot=False, profile=False
+    )
+    assert cfg_unb_cw["imbalance_fix"] == "class_weights"
+    check_imbalance_config("unbalanced", cfg_unb_cw["imbalance_fix"])
+    train_labels = np.array([0] * 64 + [1] * 16 + [2] * 9 + [3] * 4 + [4] * 1)
+    val_labels = np.array([0] * 10 + [1] * 10 + [2] * 10 + [3] * 10 + [4] * 10)
+    tbl_train = class_weight_table_from_train(
+        train_labels, cfg_unb_cw["class_weight"]["method"], float(cfg_unb_cw["class_weight"]["beta"])
+    )
+    tbl_pooled = class_weight_table_from_train(
+        np.concatenate([train_labels, val_labels]),
+        cfg_unb_cw["class_weight"]["method"], float(cfg_unb_cw["class_weight"]["beta"])
+    )
+    assert tbl_train.shape == (4, 2)
+    assert not np.allclose(tbl_train, tbl_pooled), "Weight table must depend on train_labels only, never val/test"
+
+    # 3. The same override on pool=balanced raises ValueError
+    cfg_bal_cw = build_run_config(
+        base, ["pools.balanced.imbalance_fix=class_weights"],
+        arch="convnext_tiny", fold="aptos", seed=42, variant="3ch", pool="balanced",
+        smoke=False, pilot=False, profile=False
+    )
+    with pytest.raises(ValueError, match="cannot be combined with the class-balanced pool"):
+        check_imbalance_config("balanced", cfg_bal_cw["imbalance_fix"], cfg_bal_cw["balanced"]["method"])
+
+
 # --------------------------------------------------------------------------- #
 # 4 & 5. Balanced sampler (max_ratio 1.0 & 3.0) and downsample method
 # --------------------------------------------------------------------------- #
