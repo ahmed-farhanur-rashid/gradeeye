@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""UNBALANCED run: all images in natural proportions, per-threshold class-weighted CORN\n(imbalance_fix = class_weights | sqrt_sampler | none; RGB, 3 channels).
+"""UNBALANCED run: all images in natural proportions, plain CORN by default
+(imbalance_fix = none | class_weights [default method: inverse_sqrt] | sqrt_sampler; RGB, 3 channels).
 
 Usage:
   python scripts/03_train_unbalanced.py --dry-run                         # print the run matrix and what would happen

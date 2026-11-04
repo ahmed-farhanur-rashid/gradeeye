@@ -31,7 +31,7 @@ from src.common.config import config_hash
 from src.common.fileio import atomic_torch_save, atomic_write_json, env_info, git_info, sha256_file
 from src.data.balanced import load_balanced
 from src.data.loader import CacheBatchDataset, InfiniteBatchSampler, SequentialBatchSampler, make_loader
-from src.eval.metrics import compute_all_metrics, compute_confusion_matrix
+from src.eval.metrics import compute_all_metrics, compute_confusion_matrix, quadratic_weighted_kappa
 from src.losses.corn_loss import corn_loss, corn_loss_mixup
 from src.models.corn import corn_predict, corn_predict_probas
 from src.models.grader import build_model, get_arch
@@ -44,8 +44,9 @@ from src.training.optimizers import build_optimizer, lr_factor, set_lr
 from src.training.profiling import GpuUtilSampler, WaitTimer, data_bound_verdict
 
 NUM_CLASSES = 5
-LOG_COLUMNS = ["step", "phase", "kind", "loss", "lr_head", "lr_backbone", "val_qwk", "val_loss", "val_acc",
-               "val_macro_f1", "elapsed_sec", "data_wait_sec", "imgs_per_sec"]
+SELECT_METRICS = ("qwk", "qwk_per_source_mean")
+LOG_COLUMNS = ["step", "phase", "kind", "loss", "lr_head", "lr_backbone", "val_qwk", "val_qwk_per_source_mean",
+               "val_loss", "val_acc", "val_macro_f1", "elapsed_sec", "data_wait_sec", "imgs_per_sec"]
 
 
 # --------------------------------------------------------------------------- #
@@ -196,20 +197,32 @@ def predict_logits(fwd, loader, prep: BatchPrep, eval_bs: int, device: torch.dev
     return torch.cat(outs).cpu().numpy(), torch.cat(ys).cpu().numpy()
 
 
-def split_metrics(logits: np.ndarray, labels: np.ndarray) -> dict:
+def split_metrics(logits: np.ndarray, labels: np.ndarray, sources: np.ndarray | None = None) -> dict:
     t = torch.from_numpy(logits)
     pred = corn_predict(t).numpy()
     proba = corn_predict_probas(t).numpy()
     m = compute_all_metrics(labels, pred, proba)
     m["confusion_matrix"] = compute_confusion_matrix(labels, pred).tolist()
     m["n"] = int(len(labels))
+    if sources is not None:
+        src_arr = np.asarray(sources, dtype=str)
+        per_src: dict[str, float] = {}
+        for s in sorted(set(src_arr.tolist())):
+            mask = src_arr == s
+            if mask.sum() > 0:
+                q_s = float(quadratic_weighted_kappa(labels[mask], pred[mask]))
+                per_src[s] = q_s if q_s == q_s else 0.0
+        m["per_source_qwk"] = per_src
+        m["qwk_per_source_mean"] = float(np.mean(list(per_src.values()))) if per_src else float("nan")
     return m
 
 
 def _save_logits(path: Path, logits: np.ndarray, labels: np.ndarray, df: pd.DataFrame) -> None:
+    pids = df["patient_id"].fillna(df["image_id"]).to_numpy().astype(str) if "patient_id" in df.columns \
+        else df["image_id"].to_numpy().astype(str)
     np.savez(path, logits=logits.astype(np.float32), labels=labels.astype(np.int64),
              image_id=df["image_id"].to_numpy().astype(str), source=df["source"].to_numpy().astype(str),
-             cache_row=df["cache_row"].to_numpy().astype(np.int64))
+             patient_id=pids, cache_row=df["cache_row"].to_numpy().astype(np.int64))
 
 
 def _write_meta(run_dir: Path, meta: dict) -> None:
@@ -256,14 +269,19 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
         dataset_balanced_sampling=bool(cfg["data"].get("dataset_balanced_sampling")),
         recompute_balanced=fr["recompute_balanced"])
     cw_table = None
+    cw_pos_over_neg = None
     if cfg["imbalance_fix"] == "class_weights":
         cw_table = class_weight_table_from_train(train_df["label"].to_numpy(), cfg["class_weight"]["method"],
                                                  float(cfg["class_weight"]["beta"]))      # TRAIN pool only
+        cw_pos_over_neg = [float(w[1] / w[0]) for w in cw_table]
     cw_dev = None if cw_table is None else torch.as_tensor(cw_table, dtype=torch.float32, device=device)
 
     # ---- schedule / lr ----------------------------------------------------------------------- #
     sch = dict(cfg["schedule"])
     sch.update((sch.get("steps_by_fold") or {}).get(fold, {}))
+    select_metric = str(sch.get("select_metric", "qwk"))
+    if select_metric not in SELECT_METRICS:
+        raise ValueError(f"schedule.select_metric must be one of {SELECT_METRICS}, got {select_metric!r}")
     p1, p2 = int(sch["phase1_steps"]), int(sch["phase2_max_steps"])
     eval_every, patience, min_p2 = int(sch["eval_every"]), int(sch["patience"]), int(sch["min_phase2_steps"])
     log_every = int(sch["log_every"])
@@ -294,11 +312,14 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
 
     meta = {"status": "running", "run": run, "config_hash": config_hash(_clean(cfg)), "git": git_info("."),
             "env": env_info(), "split_seed": dcfg["split_seed"], "seed": seed, "device": str(device),
-            "batch": bs, "lrs": lrs, "schedule": sch, "n_train": len(train_df), "n_val": len(val_df),
+            "batch": bs, "lrs": lrs, "schedule": sch, "select_metric": select_metric,
+            "n_train": len(train_df), "n_val": len(val_df),
             "n_id_test": len(id_df), "n_ood_test": len(ood_df),
             "train_class_counts": np.bincount(train_df["label"].to_numpy(), minlength=NUM_CLASSES).tolist(),
             "imbalance_fix": cfg["imbalance_fix"], "pool": pool,
+            "class_weight_method": cfg["class_weight"]["method"] if cw_table is not None else None,
             "class_weight_table": None if cw_table is None else cw_table.tolist(),
+            "w_pos_over_w_neg": cw_pos_over_neg,
             "sampler": "weighted_with_replacement" if weights is not None else "permutation",
             "data_info": fr["info"], "started_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     fd = fold_dir(dcfg, fold)
@@ -315,7 +336,9 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
 
     timer = WaitTimer()
     sampler_gpu = None
-    best = {"qwk": -2.0, "step": -1, "phase": 0}
+    val_sources = val_df["source"].to_numpy()
+    best = {"score": -2.0, "select_metric": select_metric, "qwk": -2.0, "qwk_per_source_mean": -2.0,
+            "step": -1, "phase": 0}
     natural_end = None
     step = 0
     it = iter(loader)
@@ -384,18 +407,26 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
                     lg, lab = predict_logits(fwd, val_loader, prep, bs["eval_micro"], device, bf16)
                     ema.swap_out(model)
                     model.train()
-                    m = split_metrics(lg, lab)
+                    m = split_metrics(lg, lab, val_sources)
                     qwk = m["qwk"] if m["qwk"] == m["qwk"] else -1.0
+                    qwk_src = m.get("qwk_per_source_mean", float("nan"))
+                    qwk_src = qwk_src if qwk_src == qwk_src else -1.0
+                    sel_score = qwk if select_metric == "qwk" else qwk_src
                     vloss = float(corn_loss(torch.from_numpy(lg), torch.from_numpy(lab), NUM_CLASSES).item())
                     pending_rows.append({"step": step, "phase": phase, "kind": "val", "val_qwk": qwk,
+                                         "val_qwk_per_source_mean": qwk_src,
                                          "val_loss": vloss, "val_acc": m["accuracy"], "val_macro_f1": m["macro_f1"],
                                          "lr_head": lr_h, "lr_backbone": lr_b, "elapsed_sec": time.time() - t_start})
-                    improved = qwk > best["qwk"] + 1e-9
+                    improved = sel_score > best["score"] + 1e-9
                     if improved:
-                        best = {"qwk": qwk, "step": step, "phase": phase}
+                        best = {"score": sel_score, "select_metric": select_metric, "qwk": qwk,
+                                "qwk_per_source_mean": qwk_src, "per_source_qwk": m.get("per_source_qwk"),
+                                "step": step, "phase": phase}
                         sd = {k: v.detach().cpu() for k, v in ema.state_dict().items()}
-                        atomic_torch_save({"ema_state": sd, "step": step, "phase": phase, "val_qwk": qwk, "arch": arch,
-                                           "in_chans": int(run["in_chans"]), "img_size": int(cfg["model"]["img_size"]),
+                        atomic_torch_save({"ema_state": sd, "step": step, "phase": phase, "val_qwk": qwk,
+                                           "val_qwk_per_source_mean": qwk_src, "select_metric": select_metric,
+                                           "arch": arch, "in_chans": int(run["in_chans"]),
+                                           "img_size": int(cfg["model"]["img_size"]),
                                            "config_hash": meta["config_hash"]}, run_dir / "best.pt")
                     if phase == 2:
                         bad = 0 if improved else bad + 1
@@ -461,14 +492,16 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
         lg, lab = predict_logits(fwd, ld_, prep, bs["eval_micro"], device, bf16)
         del ld_
         _save_logits(run_dir / f"{name}_logits.npz", lg, lab, df)
-        results[name] = split_metrics(lg, lab)
+        results[name] = split_metrics(lg, lab, df["source"].to_numpy())
         files[name] = f"{name}_logits.npz"
     ema.swap_out(model)
     if cfg["speed"].get("save_last", False):
         atomic_torch_save({"model_state": {k: v.detach().cpu() for k, v in model.state_dict().items()}, "step": step},
                           run_dir / "last.pt")
     atomic_write_json(run_dir / "metrics.json", _clean({
-        "best": best, "natural_end": natural_end, "n_steps": step, "selection": "val QWK (EMA weights)",
+        "best": best, "natural_end": natural_end, "n_steps": step,
+        "selection": f"val {select_metric} (EMA weights; ood_test is never used for any selection)",
+        "select_metric": select_metric,
         "val": results["val"], "id_test": results["id_test"], "ood_test": results["ood_test"],
         "note": "id_test/ood_test evaluated once at the end with the best-val EMA checkpoint; never used for selection."}))
     meta.update({"status": "finished", "natural_end": natural_end, "n_steps": step, "best": best,

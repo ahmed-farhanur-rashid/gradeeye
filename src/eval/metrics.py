@@ -59,6 +59,17 @@ def compute_all_metrics(y_true: np.ndarray, y_pred: np.ndarray,
             # Can happen if a class is entirely absent from y_true in a small eval split.
             metrics["macro_auc_roc"] = float("nan")
 
+        # Per-threshold cumulative AUROC: binary task 1[y > k] scored by P(y > k) = sum_{c > k} P(y = c)
+        for k in range(4):
+            target_k = (y_true > k).astype(int)
+            score_k = y_proba[:, k + 1:].sum(axis=1)
+            if len(np.unique(target_k)) == 2:
+                metrics[f"auroc_gt_{k}"] = float(roc_auc_score(target_k, score_k))
+            else:
+                metrics[f"auroc_gt_{k}"] = float("nan")
+        # Referable DR is ICDR grade >= 2 (i.e. y > 1)
+        metrics["auroc_referable_dr"] = metrics["auroc_gt_1"]
+
     return metrics
 
 

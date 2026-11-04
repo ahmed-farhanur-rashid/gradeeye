@@ -126,7 +126,7 @@ def estimate_sizes(cfg: dict, records: dict[str, pd.DataFrame], n_sample: int = 
         cache_b = C.estimate_cache_bytes(len(df), size) + len(df) * 33
         png_b = 0
         per = None
-        if cfg.get("write_png", True) and ds not in HASH_ONLY_DATASETS:
+        if cfg.get("write_png", False) and ds not in HASH_ONLY_DATASETS:
             sel = rng.choice(len(df), size=min(n_sample, len(df)), replace=False)
             sizes = []
             for i in sel:
@@ -204,7 +204,7 @@ def stage_cache(cfg: dict, records: dict[str, pd.DataFrame], *, workers: int, ye
             st[:] = 0
         rgb.flush(); ph.flush(); st.flush()
         del rgb, ph
-        write_png = bool(cfg.get("write_png", True)) and ds not in HASH_ONLY_DATASETS
+        write_png = bool(cfg.get("write_png", False)) and ds not in HASH_ONLY_DATASETS
         if write_png:
             (P["png"] / ds).mkdir(parents=True, exist_ok=True)
         C.write_index(P["cache"], ds, df["image_id"].tolist())

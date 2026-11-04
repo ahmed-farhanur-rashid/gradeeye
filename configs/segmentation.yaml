@@ -9,9 +9,9 @@ seeds: [42]
 seg:                                   # trained on FGADR + IDRiD only (NOT DDR)
   encoder: efficientnet_b4
   pretrained: true
-  train_size: 384                      # raise (e.g. 512) for the optional higher-resolution segmenter
-  infer_size: 384                      # cached 384 images are resized to this for inference; masks are
-                                       # area-resized to pool.mask_cache_size afterwards
+  train_size: 384                      # default 384; selectable via --set seg.train_size=512
+  infer_size: null                     # null -> defaults to seg.train_size (cached 384 images are resized to this for inference,
+                                       # then masks are area-resized to pool.mask_cache_size)
   batch_size: 12
   lr: 1.0e-4
   weight_decay: 1.0e-4
@@ -26,7 +26,7 @@ seg:                                   # trained on FGADR + IDRiD only (NOT DDR)
 
 pool:
   tag: seg_v1                          # cache/masks/<tag>/ ; must equal data.mask_tag in configs/train.yaml
-  mask_cache_size: 192                 # stored resolution (uint8). 384 would need ~79 GB for the 5 pools; the loader
+  mask_cache_size: 192                 # default 192 (uint8); selectable via --set pool.mask_cache_size=256. The loader
                                        # bilinearly upsamples to the image size on the GPU
   batch_size: 32
   chunk: 2048                          # resume granularity (rows)

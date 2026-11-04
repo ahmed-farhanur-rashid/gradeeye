@@ -3,14 +3,16 @@
 
 Stages (default: all, in this order; each one is resumable / idempotent):
   records  read the raw datasets, print the label-mapping table + class counts      (read-only)
-  cache    decode ONCE -> PNGs + uint8 memmap cache + 256-bit fingerprints          (needs --yes)
+  cache    decode ONCE -> uint8 memmap cache + 256-bit fingerprints (+ PNGs if write_png=true);
+           prints estimated cache size and free disk, requires --yes
   dups     perceptual-hash duplicate report across ALL datasets incl. FGADR / IDRiD
   splits   per-dataset 80/10/10 grouped+stratified split, fold manifests
 
 Examples
   python scripts/00_preprocess.py --stages records              # inspect labels only
   python scripts/00_preprocess.py --stages cache                # prints size estimate, asks for --yes
-  python scripts/00_preprocess.py --yes                         # everything
+  python scripts/00_preprocess.py --yes                         # everything (cache only by default)
+  python scripts/00_preprocess.py --yes --write-png             # also write archival PNGs
   python scripts/00_preprocess.py --stages dups splits --set split_seed=7   # re-split, no re-decode
 """
 import argparse
@@ -35,10 +37,13 @@ def main(argv=None) -> int:
     ap.add_argument("--yes", action="store_true", help="confirm writing the cache/PNGs after seeing the size estimate")
     ap.add_argument("--force-cache", action="store_true", help="rebuild caches from scratch (never the default)")
     ap.add_argument("--ignore-disk-check", action="store_true")
+    ap.add_argument("--write-png", action="store_true", help="also write archival PNGs (default in data.yaml: false)")
     ap.add_argument("--no-png", action="store_true", help="skip archival PNGs (cache only)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config or "configs/data.yaml", overrides=args.overrides)
+    if args.write_png:
+        cfg["write_png"] = True
     if args.no_png:
         cfg["write_png"] = False
     workers = args.workers or int(cfg.get("workers", 8))

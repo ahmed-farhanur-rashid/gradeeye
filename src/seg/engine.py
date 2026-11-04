@@ -87,6 +87,7 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
     setup_backends({"tf32": True})
     bf16 = dev.type == "cuda"
     size = int(sc["train_size"])
+    infer_size = int(sc.get("infer_size") or size)
 
     splits = make_splits(dcfg["raw_root"], int(sc["split_seed"]), tuple(sc["fgadr_fractions"]), float(sc["idrid_val_frac"]))
     if cfg.get("_smoke"):
@@ -150,12 +151,15 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
                 row[f"val_iou_{h}"] = val["per_head"][h]["iou"]
             w.writerow(row)
             f.flush()
-            print(f"[seg] epoch {ep}/{epochs} loss={tl:.4f} val_mean_dice={val['mean_dice']:.4f}", flush=True)
+            per_str = " ".join(
+                f"{h}:D={val['per_head'][h]['dice']:.3f}/I={val['per_head'][h]['iou']:.3f}" for h in HEAD_NAMES
+            )
+            print(f"[seg] epoch {ep}/{epochs} loss={tl:.4f} val_mean_dice={val['mean_dice']:.4f}  [{per_str}]", flush=True)
             if val["mean_dice"] > best["dice"] + 1e-6:
                 best, bad = {"dice": val["mean_dice"], "epoch": ep}, 0
                 atomic_torch_save({"model_state": {k: v.detach().cpu() for k, v in model.state_dict().items()},
                                    "encoder": sc["encoder"], "head_names": list(HEAD_NAMES), "train_size": size,
-                                   "infer_size": int(sc["infer_size"]), "val_mean_dice": best["dice"], "epoch": ep},
+                                   "infer_size": infer_size, "val_mean_dice": best["dice"], "epoch": ep},
                                   run_dir / "best.pt")
             else:
                 bad += 1

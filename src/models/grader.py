@@ -92,16 +92,19 @@ def adapt_stem(backbone: nn.Module, in_chans: int, mode: str = "zero", std: floa
 class GradingModel(nn.Module):
     def __init__(self, arch: str, in_chans: int = 3, pretrained: bool = True, img_size: int = 384,
                  hidden_dim: int = 512, dropout: float = 0.4, num_thresholds: int = NUM_THRESHOLDS,
-                 extra_chan_init: str = "zero"):
+                 extra_chan_init: str = "zero", backbone: nn.Module | None = None):
         super().__init__()
-        import timm  # lazy: keep `import src.models.grader` cheap
-
         spec = get_arch(arch)
-        kwargs = dict(pretrained=pretrained, num_classes=0, global_pool="avg")
-        if spec.accepts_img_size and (spec.pass_img_size or img_size != spec.native_size):
-            kwargs["img_size"] = (img_size, img_size)       # non-native sizes for ViT/MaxViT: UNVERIFIED by a run
         self.arch, self.in_chans, self.img_size = arch, in_chans, img_size
-        self.backbone = timm.create_model(spec.timm_name, **kwargs)
+        if backbone is None:
+            import timm  # lazy: keep `import src.models.grader` cheap
+
+            kwargs = dict(pretrained=pretrained, num_classes=0, global_pool="avg")
+            if spec.accepts_img_size and (spec.pass_img_size or img_size != spec.native_size):
+                kwargs["img_size"] = (img_size, img_size)       # non-native sizes for ViT/MaxViT: UNVERIFIED by a run
+            self.backbone = timm.create_model(spec.timm_name, **kwargs)
+        else:
+            self.backbone = backbone
         self.stem_name = adapt_stem(self.backbone, in_chans, extra_chan_init)
         feat = int(self.backbone.num_features)
         self.head = nn.Sequential(                      # the old "regularisation funnel", minus the GAP (timm pools)

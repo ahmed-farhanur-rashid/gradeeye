@@ -1,167 +1,156 @@
-# GradeEye — Diabetic Retinopathy Grading Pipeline
+# GradeEye — Leave-One-Dataset-Out Diabetic Retinopathy Grading & CORN Calibration
 
-5-class (ICDR 0–4) diabetic retinopathy grading with **leave-one-domain-out
-(LODO)** evaluation across four public fundus sources — EyePACS, APTOS,
-Messidor-2, DDR.
+Clean, reproducible, step-based diabetic retinopathy (DR) grading and probability calibration pipeline across four public fundus datasets (`eyepacs`, `aptos`, `messidor2`, `ddr`), with optional multi-task lesion segmentation (`FGADR` + `IDRiD`) for 4-channel and 7-channel input variants.
 
-- **Backbones:** ConvNeXt-Tiny, ConvNeXt-Small, DeiT-3-Small (384),
-  MaxViT-Tiny (384), SwinV2-Base (192→384)
-- **Head:** CBAM attention (`cbam_num_stages: 2`) + **CORN** ordinal regression
-  (4 independent binary sub-problems), two-phase schedule (5 frozen epochs →
-  20 full fine-tune epochs)
-- **Input variants:** `3ch` RGB · `4ch` RGB + one fused any-lesion channel ·
-  `7ch` RGB + four separate per-lesion channels (MA / HE / EX / SE)
-- **Primary metric:** Quadratic Weighted Kappa (QWK) on the held-out source's
-  full test set
+See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for the complete thesis-grade methods specification, mathematical definitions, pre-registered decision rules, and limitations.
 
-**Every dataset used here is validated as exactly 5-class
-(0=No DR, 1=Mild, 2=Moderate, 3=Severe, 4=Proliferative DR) at manifest
-building, split construction and dataset construction — all three hard-fail on
-any other label cardinality.**
+---
 
-## Layout of this repository
+## 1. Environment & Quick Checks
 
-```
-README.md
-docs/
-  methodology.md          # what this run is and why
-  results.md              # this run's numbers (filled from disk, never by hand)
-  results_pilot_2026-08.md# archived August pilot — NOT this run
-  todo.md                 # run plan, gates, risks, live evidence
-  analysis/               # figures + generated tables
-configs/
-  models/                 # 5 backbones (what the model is)
-  lodo_balanced/          # 4 folds, downsampled training pools
-  lodo_unbalanced/        # 4 folds, full training pools (test surface lives here)
-  variants/               # four_ch_union / seven_ch_lesions / arm_c_capped_sampler
-scripts/                  # runbook, watchdog, matrix runner, analysis, smoke tests
-src/                      # library code + `python -m` entry points
-data/
-  FGADR-Seg-set_Release/  # FGADR — lesion masks only (non-commercial, see docs)
-  raw/                    # DDR, IDRiD and other raw downloads
-  processed/<source>/     # 384x384 images, 106,630 total, globally unique basenames
-  processed/segmentation_pooled_{ma,he,ex,se,union}/
-  train/, val/            # balanced (downsampled) manifests
-  splits/lodo_unbalanced/ # the reporting test surface
-saved/
-  checkpoints/            # grading + segmentation checkpoints
-  logs/                   # eval_results.jsonl (append-only), matrix_results.jsonl, ...
-```
-
-## Running the pipeline
-
-### One-shot / manual
+Use the project Python 3.12 virtual environment (`../.venv/bin/python`):
 
 ```bash
-# data CLI
-python -m src.data.cli manifests --dataset all
-python -m src.data.cli preprocess --dataset all
-python -m src.data.cli splits
-python -m src.data.lodo_configs --archs convnext_tiny
+# Compile check across all modules, scripts, and tools
+../.venv/bin/python -m compileall -q src scripts tools
 
-# train one cell of the matrix (three-axis deep-merge at invocation time;
-# add --variant-config for four_ch_union / seven_ch_lesions / arm_c_capped_sampler)
-python -m src.train \
-    --model-config configs/models/convnext_tiny.yaml \
-    --lodo-config configs/lodo_balanced/aptos.yaml
+# Fast CPU unit test suite (no slow subprocess tests, no GPU)
+../.venv/bin/pytest -m "not slow and not gpu"
 
-# evaluate on the fixed test surface
-python -m src.eval.evaluate \
-    --checkpoint saved/checkpoints/baseline_3ch/aptos/convnext_tiny/lodo_aptos_convnext_tiny_best.pt \
-    --manifest data/splits/lodo_unbalanced/lodo_aptos_test_full.csv
+# Full test suite (includes subprocess SIGINT & end-to-end report tests)
+../.venv/bin/pytest
 ```
 
-### The run book (how this experiment is actually driven)
+---
+
+## 2. Phase A — Archive & Clean Legacy Files (`--dry-run` Default)
+
+Nothing is ever deleted directly. Old artifacts, docs, scripts, and retired code are moved into `archive/pre_reset_2026-11/` via [tools/archive_and_clean.sh](tools/archive_and_clean.sh):
 
 ```bash
-bash scripts/runbook.sh            # run or resume everything, from the top
-bash scripts/runbook.sh --status   # where are we, change nothing
+# 1. Inspect what would be moved/archived (default: dry-run, changes nothing)
+bash tools/archive_and_clean.sh --dry-run
+
+# 2. (Optional) Tag the pre-reset commit before applying
+git tag -a pre-reset-2026-11 -m "state before the 2026-11 pipeline reset"
+
+# 3. Apply the archival and cleanup
+bash tools/archive_and_clean.sh --apply
 ```
 
-`runbook.sh` is a resumable state machine. Every step records a marker under
-`saved/logs/_runbook/done/`, and every step independently skips work already on
-disk (segmentation checkpoints, mask pools, grading checkpoints, evaluation
-records). Killing it — or losing power — and re-running it continues from the
-first unfinished step and never overwrites another step's outputs.
+---
 
-| Step | What it does |
-|---|---|
-| `00_smoke` | all five backbones × 1 epoch, then normalise the epoch budgets |
-| `10_seg_multitask` | 5-head U-Net (MA/HE/EX/SE/UNION) on FGADR+DDR+IDRiD, 2,244 imgs |
-| `11_seg_union` | 1-head union-only control, same 2,244 images |
-| `12_seg_eval` | per-lesion Dice/IoU on the 436-image held-out pool |
-| `13_pools` | five flat uint8 pools over all 106,630 grading images |
-| `14_pool_gate` | count + DRDataset-resolution + format + density gate (**hard**) |
-| `15_prune_pools` | re-verifies the gate, then drops superseded August pools |
-| `20_matrix` | 92 jobs in priority order → `matrix_results.jsonl` |
-| `30_analysis` | collect / bootstrap / calibration / summary tables |
+## 3. Phase B — Data Preprocessing, Pre-Decoded Cache, Splits & Balancing
 
-`scripts/watchdog.sh` relaunches `runbook.sh` if it dies while no worker is
-running. Failures are soft by default: a step logs to
-`saved/logs/_runbook/<step>.log` and the runbook moves on; per-job failures
-append to `matrix_failures.jsonl` (cap 10) and the run still reaches analysis.
+All settings live in [configs/data.yaml](configs/data.yaml) and can be overridden on the command line via `--set key=value`.
 
-### Auxiliary-channel prerequisites
+- **Neutral preprocessing (`00_preprocess.py`):** Border-crop the retinal disc, pad to square (`square_mode: pad`), and resize to `384x384`. Ben Graham subtraction and CLAHE are **not** baked into the saved pixels; they are online flags (`data.preprocess_mode: none | ben_graham | clahe | ben_graham_clahe`).
+- **Pre-decoded cache (`write_png: false` default):** Decodes images once into per-dataset `N x H x W x 3` `uint8` `.npy` memmap arrays (`data/processed/cache/<ds>_rgb.npy`) plus 256-bit DCT perceptual hashes (`<ds>_phash.npy`). Prints the estimated cache size and free disk space and requires `--yes` before writing.
+- **Splits & LODO folds:** Pools each dataset's official splits and splits **once** `80/10/10` (`split_seed: 1234`, grouped by patient/exam + within-dataset pHash duplicates, stratified by ICDR grade). Cross-dataset pHash duplicates are excluded according to `cross_dup_policy` (default `exclude_all`). For each held-out fold $F \in \{\text{eyepacs}, \text{aptos}, \text{messidor2}, \text{ddr}\}$:
+  - `train`: 80% parts of the other 3 datasets
+  - `val`: 10% parts of the other 3 datasets (stratified cap `val_max_images: 4000`)
+  - `id_test`: 10% parts of the other 3 datasets
+  - `ood_test`: 100% of held-out dataset $F$ (all official splits pooled, never re-split)
 
 ```bash
-# segmentation checkpoints (already covered by runbook steps 10-11), then:
-python -m src.segmentation.generate_pools_multitask \
-    --checkpoint saved/checkpoints/seg_multitask/best.pt \
-    --sources eyepacs aptos messidor2 ddr --mode soft
+# 1. Inspect raw dataset label mappings and class counts (read-only)
+../.venv/bin/python scripts/00_preprocess.py --stages records
+
+# 2. Print estimated cache size and free disk space (exits without writing without --yes)
+../.venv/bin/python scripts/00_preprocess.py --stages cache
+
+# 3. Build pre-decoded memmap cache, pHash duplicate report, and LODO fold manifests
+../.venv/bin/python scripts/00_preprocess.py --yes
+
+# 4. Generate class-balanced training sampling weights (method=sampler, max_ratio=1.0 default)
+../.venv/bin/python scripts/01_make_balanced.py
+# Optional variants:
+../.venv/bin/python scripts/01_make_balanced.py --max-ratio 3.0
+../.venv/bin/python scripts/01_make_balanced.py --method downsample
 ```
 
-Pools are written **flat** (`data/processed/segmentation_pooled_ma/<basename>.png`),
-never per-source, because `DRDataset` resolves masks only as
-`<seg_dir>/<basename>` or `<seg_dir>/<stem>.png` and silently substitutes an
-all-zero channel on a miss. Always run the coverage gate before any 4ch/7ch
-training job.
+---
 
-## Key design decisions
-
-- **Five backbones, three families** (CNN / ViT / hybrid), so neither the
-  channel question nor the calibration question can be answered as an
-  artifact of one architecture.
-- **CORN, not CORAL** — the 4 independent binary sub-problems are what make
-  *per-threshold* calibration analysis possible; CORAL's rank-consistent joint
-  decoder does not expose them.
-- **Two-phase schedule** — 5 epochs with a frozen backbone (head LR `1e-3`),
-  then 20 epochs full fine-tune (head `1.22e-4`, backbone `1.22e-5`, cosine,
-  `min_epochs 8`, `overfitting_patience 5`). All five model YAMLs are
-  normalised to this budget.
-- **Fixed test surface** — `data/splits/lodo_unbalanced/lodo_<source>_test_full.csv`
-  for every arm, variant and fold. The older `data/test/*/manifest.csv` files
-  are re-weighted and are never reported.
-- **Three class-balancing arms** — A: downsample to ≤3× rarest (deletes data);
-  B: keep everything, `1/√n` sampler; C: keep everything, sampler capped at
-  3× rarest. B vs C is the clean ratio comparison; A vs C additionally differs
-  in epoch length and is reported with that caveat.
-- **Segmentation** — one 5-head U-Net (EfficientNet-B4 encoder) trained once on
-  FGADR + DDR + IDRiD (2,244 images) and reused for all four grading folds, plus
-  a 1-head union-only control on the same images so "4 separate vs 1 fused
-  mask" is not confounded by training-set size.
-- **Soft, not binarised** — pools are `uint8(prob*255)`. Measured rationale in
-  `docs/methodology.md` §6.4 and `saved/logs/_runbook/probe_heads.json`.
-- **Primary metric is QWK**, with per-class F1 reported alongside because a
-  balancing scheme that lifts QWK by collapsing Mild is not an improvement.
-- **Threshold calibration** — fit on the *validation* set only
-  (`src.eval.calibrate_thresholds`), never on the test set.
-
-## Setup
+## 4. Micro-Batch Probing & Segmentation (`02_train_segmentation.py`)
 
 ```bash
-pip install -r requirements.txt --break-system-packages
+# Probe largest safe micro-batch per backbone on the local GPU and write batch_sizes.json
+../.venv/bin/python tools/find_batch_size.py
+
+# Dry-run segmentation training + soft-mask pool disk estimate
+../.venv/bin/python scripts/02_train_segmentation.py --dry-run
+
+# Smoke test segmentation (tiny subset, 2 epochs, 64 pool rows/dataset -> runs/_smoke)
+../.venv/bin/python scripts/02_train_segmentation.py --smoke
+
+# Full 5-head U-Net (MA, HE, EX, SE, UNION) training on FGADR + IDRiD and uint8 soft-mask pool generation
+../.venv/bin/python scripts/02_train_segmentation.py --yes
+
+# Optional higher-resolution segmenter (512 train/infer, 256 mask cache)
+../.venv/bin/python scripts/02_train_segmentation.py --set seg.train_size=512 pool.mask_cache_size=256 --yes
 ```
 
-Kaggle API credentials are required for dataset downloads
-(`~/.kaggle/kaggle.json`, per https://www.kaggle.com/docs/api). For the EyePACS
-and APTOS competitions you must also click "I Understand and Accept" on each
-competition's page before the API will allow downloads.
+---
 
-## Data licences
+## 5. Phase C — Grading Runs (`03`..`06`)
 
-FGADR is available **for non-commercial research purposes only** and any public
-text using it must cite Zhou, Wang, Huang, Cui & Shao,
-*A Benchmark for Studying Diabetic Retinopathy: Segmentation, Grading, and
-Transferability* (arXiv:2008.09772). FGADR images and the FGADR-derived mask
-pools are never uploaded to a public host. Full terms and the downstream
-publishing implications: `docs/methodology.md` §10.
+Defaults live in [configs/train.yaml](configs/train.yaml) and per-backbone recipes in `configs/archs/<arch>.yaml`:
+- Default `archs`: `[convnext_tiny, deit3_small_patch16_384]` (`convnext_small` and `maxvit_tiny_tf_384` selectable via `--archs`).
+- Default `seeds`: `[42]` (multi-seed runs selectable via `--seeds 42 43 44`).
+- **Two compared pools:**
+  - `unbalanced` ([scripts/03_train_unbalanced.py](scripts/03_train_unbalanced.py)): all images in natural proportions, **plain CORN (`imbalance_fix: none`) by default**. Optional flags: `--set pools.unbalanced.imbalance_fix=class_weights` (default method `inverse_sqrt`; writes `(4, 2)` weight table and `w_pos_over_w_neg` to `meta.json`) or `sqrt_sampler`.
+  - `balanced` ([scripts/04_train_balanced.py](scripts/04_train_balanced.py)): class-balanced sampler (`max_ratio: 1.0`, all images kept, `num_samples == len(train)`), **plain CORN (`imbalance_fix: none`)**. Combining class weights with the balanced pool raises a `ValueError`.
+- **Selection metric:** `schedule.select_metric: qwk` (default) or `qwk_per_source_mean` (unweighted mean of validation QWK across the 3 source datasets). `ood_test` and `id_test` are evaluated **once** at the natural end of training using the best EMA checkpoint and are never used for selection.
+
+```bash
+# Dry-run matrix inspection (prints SKIP / RUN / RESTART / FORCE / LOCKED per run)
+../.venv/bin/python scripts/03_train_unbalanced.py --dry-run
+../.venv/bin/python scripts/04_train_balanced.py --dry-run
+
+# Smoke test on CPU/GPU (writes to runs/_smoke)
+../.venv/bin/python scripts/03_train_unbalanced.py --smoke --archs convnext_tiny --folds aptos --seeds 42
+
+# Short throughput / GPU utilization profile (writes to runs/_profile, no DONE.json)
+../.venv/bin/python scripts/03_train_unbalanced.py --profile --archs convnext_tiny --folds aptos --seeds 42
+
+# Validation-only pilot run to verify step schedule (never opens id_test / ood_test; writes to runs/_pilot)
+../.venv/bin/python scripts/03_train_unbalanced.py --pilot
+
+# Full RGB 3-channel runs
+../.venv/bin/python scripts/03_train_unbalanced.py
+../.venv/bin/python scripts/04_train_balanced.py
+
+# Optional class-weighted unbalanced run (inverse_sqrt per CORN threshold)
+../.venv/bin/python scripts/03_train_unbalanced.py --set pools.unbalanced.imbalance_fix=class_weights
+
+# 4-channel (RGB + union mask) and 7-channel (RGB + MA, HE, EX, SE masks) runs
+# (choose --pool unbalanced or --pool balanced from 3ch validation results per pre-registered rule in docs/METHODOLOGY.md)
+../.venv/bin/python scripts/05_train_4ch.py --pool balanced --dry-run
+../.venv/bin/python scripts/05_train_4ch.py --pool balanced
+../.venv/bin/python scripts/06_train_7ch.py --pool balanced
+```
+
+---
+
+## 6. Phase D — Evaluation, Calibration & Reporting (`07`..`09`)
+
+All three analysis scripts operate on saved logits from completed runs (`DONE.json` verified) and require **no GPU** (except `07_evaluate.py --tta flip`).
+
+```bash
+# 07: Single-model metrics, referable-DR & per-threshold AUROC, id_test vs ood_test gap,
+#     95% bootstrap CIs, and separate seed-ensemble table -> reports/eval/
+../.venv/bin/python scripts/07_evaluate.py
+
+# Optional 4-view flip TTA on id_test and ood_test (requires model forward pass)
+../.venv/bin/python scripts/07_evaluate.py --tta flip
+
+# 08: Conditional & cumulative CORN calibration (equal-width ECE, adaptive ECE, Brier, NLL,
+#     Brier skill score vs prevalence, class-wise ECE, prevalence next to every number;
+#     global T, per-threshold T_k, per-threshold bias b_k fitted on val only, plus analytic
+#     log(w_pos/w_neg) prior shift for class-weighted runs) -> reports/calibration/
+../.venv/bin/python scripts/08_calibration.py --bootstrap 200 --bootstrap-by patient
+
+# 09: Publication CSV + LaTeX tables and figures (reliability diagrams, per-fold QWK with CIs,
+#     5x5 confusion matrices); refuses to average partial fold/seed rows -> reports/paper/
+../.venv/bin/python scripts/09_report.py
+```

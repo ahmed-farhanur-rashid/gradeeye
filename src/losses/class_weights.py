@@ -33,9 +33,9 @@ def effective_number_weights(class_counts: np.ndarray, beta: float = 0.999) -> n
     E_n = (1 - beta^n) / (1 - beta), where n = count.
     Weight = 1 / E_n, normalized to mean 1.
 
-    With beta=0.999, this provides much stronger minority-class emphasis
-    than inverse_sqrt — critical for the Mild class which has only 7% of
-    EyePACS samples and gets squeezed between both CORN thresholds.
+    Note: for large training pools (n >> 1/(1-beta) = 1000 at beta=0.999), 1 - beta^n saturates
+    to ~1.0 and effective_number becomes nearly a no-op ([1.0, 1.0]); therefore ``inverse_sqrt``
+    is the default method when ``class_weights`` is enabled.
     """
     counts = np.clip(class_counts, a_min=1, a_max=None)
     effective_num = (1.0 - np.power(beta, counts)) / (1.0 - beta)
@@ -53,7 +53,7 @@ def clipped_inverse_freq_weights(class_counts: np.ndarray, clip_min: float = 0.5
 
 
 def compute_corn_per_threshold_weights(labels: np.ndarray, num_classes: int,
-                                        method: str = "effective_number",
+                                        method: str = "inverse_sqrt",
                                         beta: float = 0.999) -> list[np.ndarray]:
     """
     For each CORN threshold k in [0, num_classes-2], compute a 2-element
@@ -63,6 +63,8 @@ def compute_corn_per_threshold_weights(labels: np.ndarray, num_classes: int,
     This is the "per CORN binary sub-problem" weighting the plan calls for
     — each threshold's binary split gets its own imbalance-aware weights,
     not a single 5-class weight vector reused across all 4 sub-problems.
+    Default method is ``inverse_sqrt`` (``effective_number`` at beta=0.999
+    saturates on large pools).
     """
     if method not in ("inverse_sqrt", "clipped_inverse", "effective_number"):
         raise ValueError(f"Unknown method: {method!r}")
@@ -92,7 +94,7 @@ def compute_corn_per_threshold_weights(labels: np.ndarray, num_classes: int,
     return per_threshold_weights
 
 
-def corn_weight_table(labels: np.ndarray, num_classes: int, method: str = "effective_number",
+def corn_weight_table(labels: np.ndarray, num_classes: int, method: str = "inverse_sqrt",
                       beta: float = 0.999) -> np.ndarray:
     """(num_classes-1, 2) array of [w_negative, w_positive] per CORN threshold.
 

@@ -1,7 +1,9 @@
 """Shared command line for the training scripts 03..06 (all archs x folds x seeds).
 
 Every script accepts:  --archs --folds --seeds --config --set --dry-run --smoke --force
-plus --profile / --pilot (see below). Defaults: seeds 42 43 44 (split seed 1234 is separate, in data.yaml).
+plus --profile / --pilot (see below).
+Defaults (from configs/train.yaml): seeds [42], archs [convnext_tiny, deit3_small_patch16_384]
+(convnext_small and maxvit_tiny_tf_384 stay available via --archs; split seed 1234 is separate, in data.yaml).
 
 --dry-run  print the run matrix and, per run, whether it would be SKIPped (valid DONE.json), RESTARTed from
            scratch (partial folder -> moved to runs/_discarded), RUN (new), FORCEd (--force) or is LOCKED.

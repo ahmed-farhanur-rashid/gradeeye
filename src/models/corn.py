@@ -23,10 +23,19 @@ import torch
 def corn_logits_to_probas(logits: torch.Tensor) -> torch.Tensor:
     """
     Convert raw CORN logits (B, num_thresholds) to conditional probabilities
-    P(y > k | y > k-1) via sigmoid. These are CONDITIONAL, not marginal,
+    P(y > k | y >= k) via sigmoid. These are CONDITIONAL, not cumulative,
     probabilities — that's what CORN's training scheme is built around.
     """
     return torch.sigmoid(logits)
+
+
+def corn_cumulative_probas(logits: torch.Tensor) -> torch.Tensor:
+    """
+    Convert raw CORN logits (B, num_thresholds) to unconditional cumulative
+    probabilities P(y > k) = prod_{j <= k} sigma(z_j). Monotonically
+    non-increasing in k by construction.
+    """
+    return torch.cumprod(corn_logits_to_probas(logits), dim=1)
 
 
 def corn_predict(logits: torch.Tensor) -> torch.Tensor:

@@ -146,6 +146,8 @@ fi
 # variants, legacy/.bak) or (b) superseded by a new module of the same job.
 say; say "== 3. remove old code (copied to $REMOVED_CODE first) =="
 REMOVE_LIST=(
+  # --- stale top-level agent instructions -------------------------------------
+  AGENTS.md
   # --- dropped features -------------------------------------------------------
   src/models/cbam.py
   src/models/groupnorm_swap.py

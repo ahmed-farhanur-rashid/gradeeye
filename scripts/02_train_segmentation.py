@@ -11,7 +11,7 @@ Stages (default both):
   python scripts/02_train_segmentation.py --smoke              # tiny subset, 2 epochs, pools for 64 rows/dataset
   python scripts/02_train_segmentation.py --stages train
   python scripts/02_train_segmentation.py --stages pools --yes
-  python scripts/02_train_segmentation.py --set seg.train_size=512 seg.infer_size=512   # higher resolution
+  python scripts/02_train_segmentation.py --set seg.train_size=512 pool.mask_cache_size=256   # higher resolution
 """
 import argparse
 import sys
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
                 rc = 1
 
     if "pools" in args.stages:
-        from src.data.build import out_paths
+        from src.data.build import out_paths, stage_records
         from src.data.registry import HASH_ONLY_DATASETS
         from src.seg.engine import estimate_pool_bytes, generate_pools
         import shutil
@@ -83,21 +83,35 @@ def main(argv=None) -> int:
                                             if d not in HASH_ONLY_DATASETS]
         import numpy as np
         counts = {}
+        missing_cache = []
         for ds in names:
             p = P["cache"] / f"{ds}_rgb.npy"
-            if not p.exists():
-                print(f"!! {ds}: RGB cache missing ({p}); run scripts/00_preprocess.py first", file=sys.stderr)
-                return 2
-            counts[ds] = int(np.load(p, mmap_mode="r").shape[0])
+            if p.exists():
+                counts[ds] = int(np.load(p, mmap_mode="r").shape[0])
+            else:
+                missing_cache.append((ds, p))
+        if missing_cache and args.dry_run:
+            # In --dry-run before 00_preprocess.py has built the RGB cache, read raw manifest counts for the estimate.
+            recs, _ = stage_records(dcfg, [ds for ds, _ in missing_cache], verbose=False)
+            for ds, _ in missing_cache:
+                counts[ds] = len(recs[ds])
         limit = cfg["smoke"]["pool_limit"] if args.smoke else None
         if limit:
             counts = {k: min(v, limit) for k, v in counts.items()}
-        need = estimate_pool_bytes(counts, int(cfg["pool"]["mask_cache_size"]))
+        mask_size = int(cfg["pool"]["mask_cache_size"])
+        infer_size = int(cfg["seg"].get("infer_size") or cfg["seg"]["train_size"])
+        need = estimate_pool_bytes(counts, mask_size)
+        P["root"].mkdir(parents=True, exist_ok=True)
         free = shutil.disk_usage(P["root"]).free
-        print(f"[pools] datasets={counts}  mask_cache_size={cfg['pool']['mask_cache_size']}  "
-              f"needs ~{need / GIB:.1f} GiB (5 lesion pools, uint8), free {free / GIB:.1f} GiB")
+        print(f"[pools] datasets={counts}  train_size={cfg['seg']['train_size']}  infer_size={infer_size}  "
+              f"mask_cache_size={mask_size}  needs ~{need / GIB:.2f} GiB (5 lesion pools, uint8), "
+              f"free {free / GIB:.1f} GiB")
         if args.dry_run:
             return rc
+        if missing_cache:
+            ds, p = missing_cache[0]
+            print(f"!! {ds}: RGB cache missing ({p}); run scripts/00_preprocess.py first", file=sys.stderr)
+            return 2
         if not args.yes and not args.smoke:
             print(">> NOT writing: re-run with --yes")
             return 3
@@ -112,8 +126,8 @@ def main(argv=None) -> int:
             print(f"!! segmentation run {rd} has no valid DONE.json ({why}); train first", file=sys.stderr)
             return 2
         generate_pools(rd / "best.pt", P["cache"], list(counts), cfg["pool"]["tag"],
-                       mask_size=int(cfg["pool"]["mask_cache_size"]), batch_size=int(cfg["pool"]["batch_size"]),
-                       chunk=int(cfg["pool"]["chunk"]), infer_size=int(cfg["seg"]["infer_size"]), limit=limit)
+                       mask_size=mask_size, batch_size=int(cfg["pool"]["batch_size"]),
+                       chunk=int(cfg["pool"]["chunk"]), infer_size=infer_size, limit=limit)
     return rc
 
 

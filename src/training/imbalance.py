@@ -1,13 +1,15 @@
 """Imbalance handling for the two compared runs (pure functions, unit-tested).
 
-unbalanced run : natural proportions + ``imbalance_fix``
-    class_weights  per-threshold class-weighted CORN (weights from the TRAIN pool of the fold ONLY)
-    sqrt_sampler   sampler with probability proportional to 1/sqrt(n_class)  (old "arm B")
-    none           plain CORN reference (not part of the default run matrix)
-balanced run   : class-balanced sampler (or downsampled manifest), PLAIN CORN, no weights.
+unbalanced run : all images in natural proportions + ``imbalance_fix`` (default ``none`` = plain CORN)
+    none           plain CORN (default)
+    class_weights  per-threshold class-weighted CORN (default method ``inverse_sqrt``; weights from the
+                   TRAIN pool of the fold ONLY; (4, 2) table + w_pos/w_neg saved to meta.json)
+    sqrt_sampler   sampler with probability proportional to 1/sqrt(n_class)
+balanced run   : class-balanced sampler (all images kept, max_ratio default 1.0; or method=downsample),
+                 PLAIN CORN, no weights.
 
 Combining class weights (or any other imbalance fix) with the balanced sampler is an ERROR: the two
-corrections would multiply and the run would no longer be "weighted loss" vs "balanced sampling".
+corrections would multiply and the run would no longer be a clean comparison.
 """
 from __future__ import annotations
 
@@ -33,7 +35,7 @@ def check_imbalance_config(pool: str, imbalance_fix: str, balanced_method: str =
             "are forbidden. Use imbalance_fix=none for the balanced run.")
 
 
-def class_weight_table_from_train(train_labels: np.ndarray, method: str = "effective_number",
+def class_weight_table_from_train(train_labels: np.ndarray, method: str = "inverse_sqrt",
                                   beta: float = 0.999) -> np.ndarray:
     """(4, 2) [w_neg, w_pos] table computed from the fold's TRAIN labels only (callers must not pass val/test)."""
     return corn_weight_table(np.asarray(train_labels), NUM_CLASSES, method, beta)

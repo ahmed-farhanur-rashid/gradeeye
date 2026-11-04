@@ -4,20 +4,20 @@
 # =============================================================================
 data_config: configs/data.yaml
 runs_root: runs
-archs: [convnext_tiny, convnext_small, deit3_small_patch16_384, maxvit_tiny_tf_384]
+archs: [convnext_tiny, deit3_small_patch16_384]   # convnext_small, maxvit_tiny_tf_384 stay available via --archs
 folds: [eyepacs, aptos, messidor2, ddr]
-seeds: [42, 43, 44]                      # training seeds; the split seed (1234) lives in data.yaml
+seeds: [42]                                       # training seeds (e.g. --seeds 42 43 44); split seed (1234) lives in data.yaml
 
 # ---- the two compared runs --------------------------------------------------------------------
-# pools.<pool>.imbalance_fix:  class_weights | sqrt_sampler | none
+# pools.<pool>.imbalance_fix:  none | class_weights | sqrt_sampler
 pools:
   unbalanced:
-    imbalance_fix: class_weights         # natural proportions + per-threshold class-weighted CORN
+    imbalance_fix: none                  # default: natural proportions + PLAIN CORN (optional: class_weights | sqrt_sampler)
   balanced:
-    imbalance_fix: none                  # class-balanced sampler + PLAIN CORN (anything else raises)
+    imbalance_fix: none                  # class-balanced sampler (all images kept, max_ratio=1.0) + PLAIN CORN (anything else raises)
 class_weight:
-  method: effective_number               # effective_number | inverse_sqrt | clipped_inverse
-  beta: 0.999                            # NOTE: saturates for pools this large (see docs/METHODOLOGY.md)
+  method: inverse_sqrt                   # inverse_sqrt (default) | effective_number | clipped_inverse
+  beta: 0.999                            # NOTE: effective_number with beta=0.999 is nearly a no-op on pools this large
 balanced: null                           # null -> take method / max_ratio from data.yaml (01_make_balanced)
                                          # or override: --set balanced.method=sampler balanced.max_ratio=3.0
 
@@ -52,6 +52,7 @@ schedule:
   patience: 8                            # in eval intervals (old: 5 epochs)
   min_phase2_steps: 1500                 # early stopping cannot trigger before this many phase-2 steps
   log_every: 50
+  select_metric: qwk                     # qwk | qwk_per_source_mean (mean of per-source validation QWK; ood_test is never used)
   steps_by_fold: null                    # optional {fold: {phase2_max_steps: N, ...}}; steps/epoch differ ~5x by fold
 
 # ---- data / augmentation ----------------------------------------------------------------------

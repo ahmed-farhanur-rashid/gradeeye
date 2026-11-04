@@ -10,7 +10,7 @@ out_root: data/processed           # png/ cache/ manifests/ folds/ reports/ bala
 image_size: 384
 square_mode: pad                   # pad (keep aspect, old behaviour) | stretch
 crop_thresh_ratio: 0.08            # same default as the old pipeline
-write_png: true                    # archival/inspection PNGs (the training cache does not need them)
+write_png: false                   # false by default: training reads the pre-decoded memmap cache (enable with --write-png or --set write_png=true)
 png_compression: 3                 # 0..9 (speed vs size)
 workers: 12                        # decode processes (16 CPUs on the dev box)
 chunk: 1024                        # rows per durability checkpoint
