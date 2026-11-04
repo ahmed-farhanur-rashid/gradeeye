@@ -1,0 +1,257 @@
+{
+  "archs": {
+    "convnext_small": {
+      "accum": 2,
+      "max_fit": 48,
+      "micro_batch": 32,
+      "trials": [
+        {
+          "arch": "convnext_small",
+          "micro": 4,
+          "ok": true,
+          "peak_reserved_gib": 1.998046875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_small",
+          "micro": 8,
+          "ok": true,
+          "peak_reserved_gib": 3.111328125,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_small",
+          "micro": 16,
+          "ok": true,
+          "peak_reserved_gib": 5.482421875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_small",
+          "micro": 32,
+          "ok": true,
+          "peak_reserved_gib": 9.189453125,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_small",
+          "detail": "CUDA out of memory. Tried to allocate 108.00 MiB. GPU 0 has a total capacity of 15.47 GiB of which 63.56 MiB is free. Including non-PyTorch memory, this process has 15.04 GiB memory in use. Of the all",
+          "error": "OOM",
+          "micro": 64,
+          "ok": false
+        },
+        {
+          "arch": "convnext_small",
+          "micro": 48,
+          "ok": true,
+          "peak_reserved_gib": 13.703125,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_small",
+          "detail": "CUDA out of memory. Tried to allocate 48.00 MiB. GPU 0 has a total capacity of 15.47 GiB of which 105.56 MiB is free. Including non-PyTorch memory, this process has 15.00 GiB memory in use. Of the all",
+          "error": "OOM",
+          "micro": 56,
+          "ok": false
+        },
+        {
+          "arch": "convnext_small",
+          "micro": 52,
+          "ok": false,
+          "peak_reserved_gib": 14.564453125,
+          "total_gib": 15.467529296875,
+          "within_margin": false
+        },
+        {
+          "arch": "convnext_small",
+          "micro": 50,
+          "ok": false,
+          "peak_reserved_gib": 14.21875,
+          "total_gib": 15.467529296875,
+          "within_margin": false
+        }
+      ]
+    },
+    "convnext_tiny": {
+      "accum": 1,
+      "max_fit": 64,
+      "micro_batch": 64,
+      "trials": [
+        {
+          "arch": "convnext_tiny",
+          "micro": 4,
+          "ok": true,
+          "peak_reserved_gib": 1.265625,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_tiny",
+          "micro": 8,
+          "ok": true,
+          "peak_reserved_gib": 1.962890625,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_tiny",
+          "micro": 16,
+          "ok": true,
+          "peak_reserved_gib": 3.48046875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_tiny",
+          "micro": 32,
+          "ok": true,
+          "peak_reserved_gib": 5.908203125,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "convnext_tiny",
+          "micro": 64,
+          "ok": true,
+          "peak_reserved_gib": 11.40625,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        }
+      ]
+    },
+    "deit3_small_patch16_384": {
+      "accum": 1,
+      "max_fit": 64,
+      "micro_batch": 64,
+      "trials": [
+        {
+          "arch": "deit3_small_patch16_384",
+          "micro": 4,
+          "ok": true,
+          "peak_reserved_gib": 0.927734375,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "deit3_small_patch16_384",
+          "micro": 8,
+          "ok": true,
+          "peak_reserved_gib": 1.44921875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "deit3_small_patch16_384",
+          "micro": 16,
+          "ok": true,
+          "peak_reserved_gib": 2.474609375,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "deit3_small_patch16_384",
+          "micro": 32,
+          "ok": true,
+          "peak_reserved_gib": 4.375,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "deit3_small_patch16_384",
+          "micro": 64,
+          "ok": true,
+          "peak_reserved_gib": 8.404296875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        }
+      ]
+    },
+    "maxvit_tiny_tf_384": {
+      "accum": 2,
+      "max_fit": 32,
+      "micro_batch": 32,
+      "trials": [
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 4,
+          "ok": true,
+          "peak_reserved_gib": 2.2265625,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 8,
+          "ok": true,
+          "peak_reserved_gib": 3.8046875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 16,
+          "ok": true,
+          "peak_reserved_gib": 7.03125,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 32,
+          "ok": true,
+          "peak_reserved_gib": 13.4921875,
+          "total_gib": 15.467529296875,
+          "within_margin": true
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "detail": "CUDA out of memory. Tried to allocate 144.00 MiB. GPU 0 has a total capacity of 15.47 GiB of which 86.75 MiB is free. Process 31543 has 48.53 MiB memory in use. Including non-PyTorch memory, this proc",
+          "error": "OOM",
+          "micro": 64,
+          "ok": false
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "detail": "CUDA out of memory. Tried to allocate 108.00 MiB. GPU 0 has a total capacity of 15.47 GiB of which 74.75 MiB is free. Including non-PyTorch memory, this process has 15.11 GiB memory in use. Of the all",
+          "error": "OOM",
+          "micro": 48,
+          "ok": false
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 40,
+          "ok": false,
+          "peak_reserved_gib": 14.734375,
+          "total_gib": 15.467529296875,
+          "within_margin": false
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 36,
+          "ok": false,
+          "peak_reserved_gib": 14.041015625,
+          "total_gib": 15.467529296875,
+          "within_margin": false
+        },
+        {
+          "arch": "maxvit_tiny_tf_384",
+          "micro": 34,
+          "ok": false,
+          "peak_reserved_gib": 14.373046875,
+          "total_gib": 15.467529296875,
+          "within_margin": false
+        }
+      ]
+    }
+  },
+  "compile": true,
+  "effective_batch": 64,
+  "image_size": 384,
+  "in_chans": 7,
+  "vram_margin": 0.1
+}

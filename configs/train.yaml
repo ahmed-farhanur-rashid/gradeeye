@@ -94,9 +94,10 @@ smoke:                                   # applied by --smoke (separate output f
   overrides:
     schedule: {phase1_steps: 4, phase1_warmup_steps: 1, phase2_max_steps: 8, phase2_warmup_steps: 2,
                eval_every: 4, patience: 100, min_phase2_steps: 100, log_every: 2}
+    model: {pretrained: false}
     optim: {effective_batch: 8}
     batch: {micro_batch: 4}
-    data: {num_workers: 0}
+    data: {num_workers: 0, mask_tag: seg_v1_smoke}
     speed: {compile: false}
 profile:
   steps: 150                             # phase-2 steps measured by --profile

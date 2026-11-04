@@ -67,8 +67,8 @@ def setup_backends(speed: dict) -> None:
         torch.set_float32_matmul_precision("high")
     torch.backends.cudnn.benchmark = bool(speed.get("cudnn_benchmark", True))
     try:
-        import torch._dynamo
-        torch._dynamo.config.cache_size_limit = max(torch._dynamo.config.cache_size_limit, 64)
+        from torch import _dynamo as dynamo
+        dynamo.config.cache_size_limit = max(dynamo.config.cache_size_limit, 64)
     except Exception:  # noqa: BLE001
         pass
 
