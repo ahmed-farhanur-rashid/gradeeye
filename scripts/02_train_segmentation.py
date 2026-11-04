@@ -1,0 +1,122 @@
+#!/usr/bin/env python
+"""02_train_segmentation.py - one 5-head U-Net (MA, HE, EX, SE, UNION) on FGADR + IDRiD (NOT DDR), then soft-mask pools.
+
+Stages (default both):
+  train  longer budget, early stopping on validation Dice, per-lesion Dice/IoU logged into
+         runs/segmentation/unet/<fold-less>/seed_<s>/ with the same DONE.json completion-token protocol
+  pools  predict soft masks for ALL cached grading images and store them as a uint8 cache
+         cache/masks/<tag>/<ds>_{ma,he,ex,se,union}.npy  (resumable per chunk; needs --yes: it writes GBs)
+
+  python scripts/02_train_segmentation.py --dry-run
+  python scripts/02_train_segmentation.py --smoke              # tiny subset, 2 epochs, pools for 64 rows/dataset
+  python scripts/02_train_segmentation.py --stages train
+  python scripts/02_train_segmentation.py --stages pools --yes
+  python scripts/02_train_segmentation.py --set seg.train_size=512 seg.infer_size=512   # higher resolution
+"""
+import argparse
+import sys
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.common.config import add_common_args, deep_merge, load_yaml, parse_overrides  # noqa: E402
+from src.training.runfolder import (RunLocked, execute_run, graceful_signals, plan_action,  # noqa: E402
+                                    run_dir_for)
+
+GIB = 2 ** 30
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_common_args(ap)
+    ap.add_argument("--stages", nargs="+", default=["train", "pools"], choices=["train", "pools"])
+    ap.add_argument("--seeds", nargs="+", type=int, default=None)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--yes", action="store_true", help="confirm writing the mask pools")
+    args = ap.parse_args(argv)
+
+    cfg = load_yaml(args.config or "configs/segmentation.yaml")
+    if args.smoke:
+        cfg = deep_merge(cfg, {"seg": {"max_epochs": cfg["smoke"]["max_epochs"], "min_epochs": 1, "patience": 100,
+                                       "pretrained": False, "batch_size": 4, "warmup_epochs": 0},
+                               "pool": {"tag": cfg["pool"]["tag"] + "_smoke"}})
+    cfg = deep_merge(cfg, parse_overrides(args.overrides))
+    cfg["_data"] = load_yaml(cfg["data_config"])
+    if args.smoke:
+        cfg["_smoke"] = {"n_train": cfg["smoke"]["n_train"], "n_eval": cfg["smoke"]["n_eval"]}
+    seeds = args.seeds or cfg["seeds"]
+    runs_root = Path(cfg["runs_root"]) / ("_smoke" if args.smoke else "")
+    rc = 0
+
+    if "train" in args.stages:
+        for seed in seeds:
+            rd = run_dir_for(runs_root, cfg["stage"], "unet", "fgadr_idrid", seed)
+            action, why = plan_action(rd, args.force)
+            print(f"[seg] seed={seed} {action} ({why}) -> {rd}")
+            if args.dry_run or action in ("SKIP", "LOCKED"):
+                continue
+            from src.seg.engine import train_seg_run
+            run_cfg = {**cfg, "run": {"seed": seed}}
+            try:
+                with graceful_signals():
+                    execute_run(rd, lambda d: train_seg_run(run_cfg, d), runs_root=runs_root, force=args.force)
+            except RunLocked as e:
+                print(f"!! LOCKED: {e}")
+            except KeyboardInterrupt:
+                print("interrupted: no DONE.json written; partial folder will be discarded on rerun", file=sys.stderr)
+                return 130
+            except Exception:                                       # noqa: BLE001
+                traceback.print_exc()
+                rc = 1
+
+    if "pools" in args.stages:
+        from src.data.build import out_paths
+        from src.data.registry import HASH_ONLY_DATASETS
+        from src.seg.engine import estimate_pool_bytes, generate_pools
+        import shutil
+        dcfg = cfg["_data"]
+        P = out_paths(dcfg)
+        names = cfg["pool"]["datasets"] or [d for d in dcfg["datasets"] + dcfg.get("extra_datasets", [])
+                                            if d not in HASH_ONLY_DATASETS]
+        import numpy as np
+        counts = {}
+        for ds in names:
+            p = P["cache"] / f"{ds}_rgb.npy"
+            if not p.exists():
+                print(f"!! {ds}: RGB cache missing ({p}); run scripts/00_preprocess.py first", file=sys.stderr)
+                return 2
+            counts[ds] = int(np.load(p, mmap_mode="r").shape[0])
+        limit = cfg["smoke"]["pool_limit"] if args.smoke else None
+        if limit:
+            counts = {k: min(v, limit) for k, v in counts.items()}
+        need = estimate_pool_bytes(counts, int(cfg["pool"]["mask_cache_size"]))
+        free = shutil.disk_usage(P["root"]).free
+        print(f"[pools] datasets={counts}  mask_cache_size={cfg['pool']['mask_cache_size']}  "
+              f"needs ~{need / GIB:.1f} GiB (5 lesion pools, uint8), free {free / GIB:.1f} GiB")
+        if args.dry_run:
+            return rc
+        if not args.yes and not args.smoke:
+            print(">> NOT writing: re-run with --yes")
+            return 3
+        if need * 1.05 > free:
+            print(">> ABORT: not enough free disk", file=sys.stderr)
+            return 4
+        seed = seeds[0]
+        rd = run_dir_for(runs_root, cfg["stage"], "unet", "fgadr_idrid", seed)
+        from src.training.runfolder import validate_done
+        ok, why = validate_done(rd)
+        if not ok:
+            print(f"!! segmentation run {rd} has no valid DONE.json ({why}); train first", file=sys.stderr)
+            return 2
+        generate_pools(rd / "best.pt", P["cache"], list(counts), cfg["pool"]["tag"],
+                       mask_size=int(cfg["pool"]["mask_cache_size"]), batch_size=int(cfg["pool"]["batch_size"]),
+                       chunk=int(cfg["pool"]["chunk"]), infer_size=int(cfg["seg"]["infer_size"]), limit=limit)
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

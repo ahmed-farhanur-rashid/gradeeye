@@ -1,0 +1,3 @@
+arch: maxvit_tiny_tf_384
+model: {head_hidden_dim: 512, dropout: 0.4}
+lr_recipe: {reference_batch: 8, head_lr: 1.22e-4, backbone_lr: 1.22e-5}

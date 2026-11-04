@@ -1,0 +1,110 @@
+# =============================================================================
+# configs/train.yaml  --  defaults for scripts/03..06 (resolved config is saved per run as config.json)
+# Layering (later wins):  this file  <  configs/archs/<arch>.yaml  <  --config FILE  <  --set key=value
+# =============================================================================
+data_config: configs/data.yaml
+runs_root: runs
+archs: [convnext_tiny, convnext_small, deit3_small_patch16_384, maxvit_tiny_tf_384]
+folds: [eyepacs, aptos, messidor2, ddr]
+seeds: [42, 43, 44]                      # training seeds; the split seed (1234) lives in data.yaml
+
+# ---- the two compared runs --------------------------------------------------------------------
+# pools.<pool>.imbalance_fix:  class_weights | sqrt_sampler | none
+pools:
+  unbalanced:
+    imbalance_fix: class_weights         # natural proportions + per-threshold class-weighted CORN
+  balanced:
+    imbalance_fix: none                  # class-balanced sampler + PLAIN CORN (anything else raises)
+class_weight:
+  method: effective_number               # effective_number | inverse_sqrt | clipped_inverse
+  beta: 0.999                            # NOTE: saturates for pools this large (see docs/METHODOLOGY.md)
+balanced: null                           # null -> take method / max_ratio from data.yaml (01_make_balanced)
+                                         # or override: --set balanced.method=sampler balanced.max_ratio=3.0
+
+# ---- model ------------------------------------------------------------------------------------
+model:
+  pretrained: true
+  img_size: 384
+  extra_chan_init: zero                  # zero | small  (4ch / 7ch stems; see src/models/grader.py)
+  # head_hidden_dim / dropout come from configs/archs/<arch>.yaml
+
+# ---- optimisation -----------------------------------------------------------------------------
+optim:
+  effective_batch: 64                    # micro-batch * accumulation, identical for every arch
+  head_lr_phase1: 1.0e-3                 # old phase-1 head LR (it was defined at batch 64)
+  weight_decay: 0.01                     # none on norm/bias/1-D params
+  grad_clip: 1.0
+  ema_decay: 0.999
+  layerwise_lr_decay: {enabled: false, factor: 0.8}     # flag, default OFF
+batch:
+  file: batch_sizes.json                 # written by tools/find_batch_size.py
+  micro_batch: null                      # explicit override (smoke/tests)
+  eval_micro_batch: null                 # null -> min(2*micro, 128)
+
+# ---- schedule, in OPTIMISER STEPS -------------------------------------------------------------
+# PROVISIONAL defaults: they are to be confirmed/changed from the --pilot runs (validation only).
+schedule:
+  phase1_steps: 300
+  phase1_warmup_steps: 30
+  phase2_max_steps: 6000
+  phase2_warmup_steps: 200
+  eval_every: 250                        # optimiser steps between validations (EMA weights)
+  patience: 8                            # in eval intervals (old: 5 epochs)
+  min_phase2_steps: 1500                 # early stopping cannot trigger before this many phase-2 steps
+  log_every: 50
+  steps_by_fold: null                    # optional {fold: {phase2_max_steps: N, ...}}; steps/epoch differ ~5x by fold
+
+# ---- data / augmentation ----------------------------------------------------------------------
+data:
+  backend: memmap                        # memmap | png
+  preprocess_mode: none                  # none | ben_graham | clahe | ben_graham_clahe   (online, CPU)
+  num_workers: 4                         # low: data is pre-decoded
+  prefetch_factor: 4
+  mask_tag: seg_v1                       # cache/masks/<tag>/ written by 02_train_segmentation.py
+  # ---- flags, default OFF; none may be tuned on held-out folds ----
+  dataset_balanced_sampling: false       # equal expected draw per source dataset
+  extra_grading_sets: []                 # e.g. [idrid, fgadr] (adds them to TRAIN only)
+  resolution_override: null              # e.g. 448 (GPU resize of the batch)
+aug:
+  device: gpu                            # gpu | cpu
+  enabled: true                          # geometric + photometric, see src/training/augment.py
+mixup: {enabled: false, alpha: 0.2}      # OFF by default
+
+# ---- speed ------------------------------------------------------------------------------------
+speed:
+  device: auto                           # auto | cpu
+  compile: true
+  compile_mode: default
+  bf16: true
+  tf32: true
+  fused_adamw: true
+  pin_memory: true
+  cudnn_benchmark: true
+  save_last: false                       # checkpoints only at best (+ end if true)
+
+# ---- evaluation -------------------------------------------------------------------------------
+eval:
+  tta_flip: false                        # used by scripts/07_evaluate.py (--tta overrides)
+
+# ---- smoke / pilot / profile --------------------------------------------------------------------
+smoke:                                   # applied by --smoke (separate output folder runs/_smoke)
+  n_train: 96
+  n_eval: 48
+  overrides:
+    schedule: {phase1_steps: 4, phase1_warmup_steps: 1, phase2_max_steps: 8, phase2_warmup_steps: 2,
+               eval_every: 4, patience: 100, min_phase2_steps: 100, log_every: 2}
+    optim: {effective_batch: 8}
+    batch: {micro_batch: 4}
+    data: {num_workers: 0}
+    speed: {compile: false}
+profile:
+  steps: 150                             # phase-2 steps measured by --profile
+  warmup_steps: 30                       # excluded (compile / loader start-up)
+pilot:                                   # validation-only: NEVER touches id_test / ood_test
+  folds: [aptos]                         # one fold per backbone is enough to see training behaviour
+  seeds: [42]
+  phase1_steps: 300
+  phase2_max_steps: 4000
+  patience: 100000                       # no early stop: we want the whole val-QWK-vs-step curve
+  min_phase2_steps: 100000
+

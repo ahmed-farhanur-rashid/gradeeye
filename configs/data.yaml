@@ -1,0 +1,49 @@
+# =============================================================================
+# configs/data.yaml  --  Phase B: preprocessing, cache, splits, folds, balancing
+# Read by scripts/00_preprocess.py, scripts/01_make_balanced.py and the trainers.
+# Any leaf can be overridden:  --set image_size=512  --set split_seed=7
+# =============================================================================
+raw_root: data/raw
+out_root: data/processed           # png/ cache/ manifests/ folds/ reports/ balanced/ live under here
+
+# ---- neutral preprocessing: crop + resize ONLY (Ben Graham / CLAHE are online flags) ----
+image_size: 384
+square_mode: pad                   # pad (keep aspect, old behaviour) | stretch
+crop_thresh_ratio: 0.08            # same default as the old pipeline
+write_png: true                    # archival/inspection PNGs (the training cache does not need them)
+png_compression: 3                 # 0..9 (speed vs size)
+workers: 12                        # decode processes (16 CPUs on the dev box)
+chunk: 1024                        # rows per durability checkpoint
+
+# ---- datasets ----
+datasets: [eyepacs, aptos, messidor2, ddr]       # the four LODO folds
+extra_datasets: [idrid, fgadr]                   # cached too; used ONLY with extra_grading_sets (training)
+hash_only_datasets: [idrid_seg]                  # only fingerprinted for the duplicate report
+folds: [eyepacs, aptos, messidor2, ddr]
+messidor2_group: date                            # date | none   (no eye-pair id is shipped)
+ddr_group_from_filename: true                    # NNN-NNNN-NNN.jpg -> first two tokens (UNVERIFIED)
+
+# ---- splits (done ONCE per dataset; independent of training seeds) ----
+split_seed: 1234
+split_fractions: [0.8, 0.1, 0.1]                 # train / val / id_test
+val_max_images: 4000                             # stratified cap on each fold's val set (fixed seed)
+
+# ---- perceptual-hash duplicate report ----
+phash:
+  threshold: 8                                   # Hamming distance (of 256 bits) counted as duplicate. UNVERIFIED: review dup_sample_pairs.csv
+  report_thresholds: [0, 2, 4, 8, 12, 16]
+  device: cpu                                    # cpu | cuda
+  chunk: 1024
+  max_pairs: 5000000
+# cross-dataset duplicates:
+#   flag_only      report only
+#   exclude_train  drop from the TRAIN pool of the fold whose held-out set contains the copy (spec minimum)
+#   exclude_all    exclude_train + also drop from that fold's val/id_test, and drop the eval-side member
+#                  of duplicates that straddle train vs val/id_test between two pool datasets
+cross_dup_policy: exclude_all
+
+# ---- class-balanced run (scripts/01_make_balanced.py) ----
+balanced:
+  method: sampler                                # sampler | downsample
+  max_ratio: 1.0                                 # 1.0 = classes equal; 3.0 = no class above 3x the rarest
+

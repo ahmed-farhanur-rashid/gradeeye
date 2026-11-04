@@ -1,0 +1,4 @@
+# Old per-arch recipe (read from the archived configs/models/convnext_tiny.yaml)
+arch: convnext_tiny
+model: {head_hidden_dim: 512, dropout: 0.4}
+lr_recipe: {reference_batch: 24, head_lr: 1.22e-4, backbone_lr: 1.22e-5}

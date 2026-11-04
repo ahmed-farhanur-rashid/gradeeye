@@ -53,7 +53,8 @@ def clipped_inverse_freq_weights(class_counts: np.ndarray, clip_min: float = 0.5
 
 
 def compute_corn_per_threshold_weights(labels: np.ndarray, num_classes: int,
-                                        method: str = "effective_number") -> list[np.ndarray]:
+                                        method: str = "effective_number",
+                                        beta: float = 0.999) -> list[np.ndarray]:
     """
     For each CORN threshold k in [0, num_classes-2], compute a 2-element
     weight array [w_negative, w_positive] over the ELIGIBLE subset
@@ -82,13 +83,23 @@ def compute_corn_per_threshold_weights(labels: np.ndarray, num_classes: int,
         if method == "inverse_sqrt":
             w = inverse_sqrt_freq_weights(counts)
         elif method == "effective_number":
-            w = effective_number_weights(counts)
+            w = effective_number_weights(counts, beta=beta)
         else:
             w = clipped_inverse_freq_weights(counts)
 
         per_threshold_weights.append(w)
 
     return per_threshold_weights
+
+
+def corn_weight_table(labels: np.ndarray, num_classes: int, method: str = "effective_number",
+                      beta: float = 0.999) -> np.ndarray:
+    """(num_classes-1, 2) array of [w_negative, w_positive] per CORN threshold.
+
+    ``labels`` must be the TRAIN pool of the fold being trained (never val/test). Stacked form of
+    :func:`compute_corn_per_threshold_weights`, convenient for a single device tensor.
+    """
+    return np.stack(compute_corn_per_threshold_weights(np.asarray(labels), num_classes, method, beta)).astype(np.float64)
 
 
 def build_sample_weights_for_threshold(labels: torch.Tensor, k: int,

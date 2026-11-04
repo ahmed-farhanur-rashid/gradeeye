@@ -1,0 +1,40 @@
+# =============================================================================
+# configs/segmentation.yaml  --  script 02 (5-head U-Net: MA, HE, EX, SE, UNION) + soft-mask pools
+# =============================================================================
+data_config: configs/data.yaml
+runs_root: runs
+stage: segmentation
+seeds: [42]
+
+seg:                                   # trained on FGADR + IDRiD only (NOT DDR)
+  encoder: efficientnet_b4
+  pretrained: true
+  train_size: 384                      # raise (e.g. 512) for the optional higher-resolution segmenter
+  infer_size: 384                      # cached 384 images are resized to this for inference; masks are
+                                       # area-resized to pool.mask_cache_size afterwards
+  batch_size: 12
+  lr: 1.0e-4
+  weight_decay: 1.0e-4
+  warmup_epochs: 2
+  max_epochs: 100                      # longer budget than the old 30
+  min_epochs: 20
+  patience: 15                         # early stopping on validation mean Dice
+  split_seed: 1234
+  fgadr_fractions: [0.8, 0.1, 0.1]
+  idrid_val_frac: 0.15
+  aug: {}                              # defaults of src/training/augment.py
+
+pool:
+  tag: seg_v1                          # cache/masks/<tag>/ ; must equal data.mask_tag in configs/train.yaml
+  mask_cache_size: 192                 # stored resolution (uint8). 384 would need ~79 GB for the 5 pools; the loader
+                                       # bilinearly upsamples to the image size on the GPU
+  batch_size: 32
+  chunk: 2048                          # resume granularity (rows)
+  datasets: null                       # null -> every dataset with a complete RGB cache except hash-only sets
+
+smoke:
+  n_train: 24
+  n_eval: 8
+  max_epochs: 2
+  pool_limit: 64                       # rows per dataset in a smoke pool run (written under the smoke tag)
+

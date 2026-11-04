@@ -53,11 +53,9 @@ pip-delete-this-directory.txt
 */.ipynb_checkpoints/*
 
 # Data & Datasets (ignoring large file formats)
-processed/
-raw/
-splits/
-!data/.gitkeep
-data/
+# anchored: an unanchored `data/` also swallowed src/data/ (new code lives there)
+/data/*
+!/data/.gitkeep
 *.tsv
 *.dat
 *.hdf5
@@ -86,11 +84,12 @@ saved/checkpoints/
 # Hugging Face upload staging tree (transient; canonical weights live on
 # the Hub at gradeeye/<repo>). Regenerated locally by
 # scripts/hf_upload/convert_to_safetensors.py if needed.
-staging/
+/staging/
 
 # Logs & Telemetry
 *.log
-runs/
+/runs/
+/archive/
 wandb/
 tensorboard/
 mlruns/
@@ -126,7 +125,7 @@ cover/
 .spyderproject
 .spyproject
 .vscode-test/
-no_upload/
+/no_upload/
 .SKILLS/
 context.md
 CLAUDE_CONTEXT.md
