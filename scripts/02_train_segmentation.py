@@ -11,6 +11,7 @@ Stages (default both):
   python scripts/02_train_segmentation.py --smoke              # tiny subset, 2 epochs, pools for 64 rows/dataset
   python scripts/02_train_segmentation.py --stages train
   python scripts/02_train_segmentation.py --stages pools --yes
+  python scripts/02_train_segmentation.py --stages pools --yes --force-cache   # rebuild pools (shape change e.g. 192 -> 384)
   python scripts/02_train_segmentation.py --set seg.train_size=512 pool.mask_cache_size=384 --yes
 """
 import argparse
@@ -74,6 +75,9 @@ def main(argv=None) -> int:
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--yes", action="store_true", help="confirm writing the mask pools")
+    ap.add_argument("--force-cache", action="store_true",
+                    help="rebuild the mask pool arrays from scratch (never the default; review first — "
+                         "a shape/dtype mismatch, e.g. after changing pool.mask_cache_size, requires this)")
     args = ap.parse_args(argv)
 
     cfg = load_yaml(args.config or "configs/segmentation.yaml")
@@ -138,10 +142,13 @@ def main(argv=None) -> int:
         mask_size = int(cfg["pool"]["mask_cache_size"])
         infer_size = int(cfg["seg"].get("infer_size") or cfg["seg"]["train_size"])
         limit = cfg["smoke"]["pool_limit"] if args.smoke else None
+        if args.force_cache:
+            print(f"[pools] --force-cache: rebuilding existing {cfg['pool']['tag']} arrays from scratch", flush=True)
         generate_pools(rd / "best.pt", cache_dir, list(counts), cfg["pool"]["tag"],
                        mask_size=mask_size, batch_size=int(cfg["pool"]["batch_size"]),
                        chunk=int(cfg["pool"]["chunk"]), infer_size=infer_size,
-                       input_enhance=str(cfg["seg"].get("input_enhance", "green_clahe")), limit=limit)
+                       input_enhance=str(cfg["seg"].get("input_enhance", "green_clahe")), limit=limit,
+                       force=args.force_cache)
     return rc
 
 

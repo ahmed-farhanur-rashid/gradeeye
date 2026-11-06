@@ -42,18 +42,32 @@ batch:
   eval_micro_batch: null                 # null -> min(2*micro, 128)
 
 # ---- schedule, in OPTIMISER STEPS -------------------------------------------------------------
-# PROVISIONAL defaults: they are to be confirmed/changed from the --pilot runs (validation only).
+# Budgets are written in EPOCHS and converted to exact per-fold steps, because steps/epoch differ
+# ~6x across folds (n_train: eyepacs 14,338 / aptos 82,372 / messidor2 83,910 / ddr 75,286;
+# steps/epoch = ceil(n_train / 64)).
+#   phase 1 = 5 epochs, backbone frozen, head only      (old protocol: 5 epochs, batch 64)
+#   phase 2 = 30 epochs, full fine-tune                  (old protocol: 20 epochs; 30 gives budget headroom,
+#                                                         early stopping via `patience` trims it)
+# The --pilot runs (validation only, aptos fold) confirm/trim `phase2_max_steps` from the val-QWK-vs-step
+# curve before the matrix; engine.py applies steps_by_fold[fold] at runtime, so the scalar
+# phase1_steps / phase2_max_steps below are fallbacks only (they never apply to the four LODO folds).
 schedule:
-  phase1_steps: 300
+  phase1_steps: 300                    # fallback (unused for the four LODO folds)
   phase1_warmup_steps: 30
-  phase2_max_steps: 6000
+  phase2_max_steps: 6000               # fallback (unused for the four LODO folds)
   phase2_warmup_steps: 200
-  eval_every: 250                        # optimiser steps between validations (EMA weights)
-  patience: 8                            # in eval intervals (old: 5 epochs)
-  min_phase2_steps: 1500                 # early stopping cannot trigger before this many phase-2 steps
+  eval_every: 250                      # optimiser steps between validations (EMA weights)
+  patience: 26                         # eval intervals without improvement ~= 5 epochs on the 82k/84k folds
+                                       # (old overfitting_patience = 5 epochs): window = 26*250 = 6,500 steps.
+                                       # On the 14k eyepacs fold the window exceeds the budget -> full budget.
+  min_phase2_steps: 1500               # early stopping cannot trigger before this many phase-2 steps
   log_every: 50
-  select_metric: qwk                     # qwk | qwk_per_source_mean (mean of per-source validation QWK; ood_test is never used)
-  steps_by_fold: null                    # optional {fold: {phase2_max_steps: N, ...}}; steps/epoch differ ~5x by fold
+  select_metric: qwk                   # qwk | qwk_per_source_mean (mean of per-source validation QWK; ood_test is never used)
+  steps_by_fold:                       # {fold: {phase1_steps, phase2_max_steps}} -- runtime override
+    eyepacs:   {phase1_steps: 1125, phase2_max_steps: 6750}    # 225 steps/epoch  x 5 / 30 epochs
+    aptos:     {phase1_steps: 6440, phase2_max_steps: 38640}   # 1288 steps/epoch x 5 / 30 epochs
+    messidor2: {phase1_steps: 6560, phase2_max_steps: 39360}   # 1312 steps/epoch x 5 / 30 epochs
+    ddr:       {phase1_steps: 5885, phase2_max_steps: 35310}   # 1177 steps/epoch x 5 / 30 epochs
 
 # ---- data / augmentation ----------------------------------------------------------------------
 data:

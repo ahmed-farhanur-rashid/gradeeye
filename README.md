@@ -93,16 +93,16 @@ All settings live in [configs/data.yaml](configs/data.yaml) and can be overridde
 
 Defaults live in [configs/train.yaml](configs/train.yaml) and per-backbone recipes in `configs/archs/<arch>.yaml`:
 - Default `archs`: `[convnext_tiny, deit3_small_patch16_384]` (`convnext_small` and `maxvit_tiny_tf_384` selectable via `--archs`).
-- Default `seeds`: `[42]` (multi-seed runs selectable via `--seeds 42 43 44`).
-- **Two compared pools (class weights are OFF by default — optional flag, not part of the main comparison):**
-  - `unbalanced` ([scripts/03_train_unbalanced.py](scripts/03_train_unbalanced.py)): all images in natural proportions, **plain CORN (`imbalance_fix: none`) by default**. Optional flags (off by default, not part of the main comparison): `--set pools.unbalanced.imbalance_fix=class_weights` (default method `inverse_sqrt`; writes `(4, 2)` weight table and `w_pos_over_w_neg` to `meta.json`) or `sqrt_sampler`.
-  - `balanced` ([scripts/04_train_balanced.py](scripts/04_train_balanced.py)): class-balanced sampler (`max_ratio: 1.0`, all images kept, `num_samples == len(train)`), **plain CORN (`imbalance_fix: none`)**. Combining class weights with the balanced pool raises a `ValueError`.
+- Default `seeds`: `[42]` in the config (keeps `--smoke` / `--pilot` / `--profile` single-seed); **every main-matrix command passes `--seeds 42 43 44` explicitly**.
+- **The main matrix trains on the `unbalanced` pool only** (pre-registered: [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §10.1 — natural proportions, plain CORN, no preprocessing):
+  - `unbalanced` ([scripts/03_train_unbalanced.py](scripts/03_train_unbalanced.py)): all images in natural proportions, **plain CORN (`imbalance_fix: none`)**, `data.preprocess_mode: none`. Optional flags (not part of the matrix): `--set pools.unbalanced.imbalance_fix=class_weights` (default method `inverse_sqrt`; writes `(4, 2)` weight table and `w_pos_over_w_neg` to `meta.json`) or `sqrt_sampler`.
+  - `balanced` ([scripts/04_train_balanced.py](scripts/04_train_balanced.py)): class-balanced sampler (`max_ratio: 1.0`, all images kept, `num_samples == len(train)`) — **optional extra, outside the default matrix**; any balanced ablation is reported separately. Combining it with `imbalance_fix != none` raises a `ValueError`.
 - **Selection metric:** `schedule.select_metric: qwk` (default) or `qwk_per_source_mean` (unweighted mean of validation QWK across the 3 source datasets). `ood_test` and `id_test` are evaluated **once** at the natural end of training using the best EMA checkpoint and are never used for selection.
 
 ```bash
 # Dry-run matrix inspection (prints SKIP / RUN / RESTART / FORCE / LOCKED per run)
-../.venv/bin/python scripts/03_train_unbalanced.py --dry-run
-../.venv/bin/python scripts/04_train_balanced.py --dry-run
+../.venv/bin/python scripts/03_train_unbalanced.py --seeds 42 43 44 --dry-run
+../.venv/bin/python scripts/04_train_balanced.py --dry-run          # optional extra, outside the matrix
 
 # Smoke test on CPU/GPU (writes to runs/_smoke)
 ../.venv/bin/python scripts/03_train_unbalanced.py --smoke --archs convnext_tiny --folds aptos --seeds 42
@@ -110,21 +110,19 @@ Defaults live in [configs/train.yaml](configs/train.yaml) and per-backbone recip
 # Short throughput / GPU utilization profile (writes to runs/_profile, no DONE.json)
 ../.venv/bin/python scripts/03_train_unbalanced.py --profile --archs convnext_tiny --folds aptos --seeds 42
 
-# Validation-only pilot run to verify step schedule (never opens id_test / ood_test; writes to runs/_pilot)
+# Validation-only pilot run to confirm the step schedule (never opens id_test / ood_test; writes to runs/_pilot)
 ../.venv/bin/python scripts/03_train_unbalanced.py --pilot
 
-# Full RGB 3-channel runs
-../.venv/bin/python scripts/03_train_unbalanced.py
-../.venv/bin/python scripts/04_train_balanced.py
+# ---- Main matrix (unbalanced, natural distribution, plain CORN) ------------------------------
+# 3ch:  3 seeds x 2 backbones x 4 folds = 24 runs
+../.venv/bin/python scripts/03_train_unbalanced.py --seeds 42 43 44
+# 4ch (RGB + union mask) and 7ch (RGB + MA, HE, EX, SE masks): pool pre-registered as unbalanced
+../.venv/bin/python scripts/05_train_4ch.py --pool unbalanced --seeds 42 43 44
+../.venv/bin/python scripts/06_train_7ch.py --pool unbalanced --seeds 42 43 44
 
-# Optional class-weighted unbalanced run (inverse_sqrt per CORN threshold)
+# ---- Optional extras (NOT part of the default matrix; reported separately if run) -----------
+../.venv/bin/python scripts/04_train_balanced.py --seeds 42
 ../.venv/bin/python scripts/03_train_unbalanced.py --set pools.unbalanced.imbalance_fix=class_weights
-
-# 4-channel (RGB + union mask) and 7-channel (RGB + MA, HE, EX, SE masks) runs
-# (choose --pool unbalanced or --pool balanced from 3ch validation results per pre-registered rule in docs/METHODOLOGY.md)
-../.venv/bin/python scripts/05_train_4ch.py --pool balanced --dry-run
-../.venv/bin/python scripts/05_train_4ch.py --pool balanced
-../.venv/bin/python scripts/06_train_7ch.py --pool balanced
 ```
 
 ---
