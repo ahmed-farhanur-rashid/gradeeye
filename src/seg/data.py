@@ -6,6 +6,10 @@ applied to every lesion mask, so a mask predicted on a cached grading image line
 in training. Masks are resized with INTER_AREA and binarised with ``> 0`` (keeps tiny microaneurysms; same
 operator for train and eval targets, so Dice is self-consistent).
 
+Online segmenter-only input enhancement (``seg.input_enhance``):
+  * ``none``        : neutral cropped RGB as-is
+  * ``green_clahe`` : CLAHE on the green channel only (clipLimit=2.0, tileGridSize=(8, 8))
+
 Heads (channel order everywhere): MA, HE, EX, SE, UNION  (UNION = OR of the four).
 
 Splits (seeded, ``seg.split_seed``):
@@ -17,17 +21,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Sequence
 
 import cv2
 import numpy as np
 
-from src.data.imaging import crop_square_resize
+from src.data.imaging import clahe_green_rgb, crop_square_resize
 from src.data.registry import read_csv_rows
 from src.data.splits import dataset_rng, grouped_stratified_split
 
 LESIONS = ("MA", "HE", "EX", "SE")
 HEAD_NAMES = LESIONS + ("UNION",)
 MASK_CACHE_NAMES = ("ma", "he", "ex", "se", "union")          # cache/masks/<tag>/<ds>_<name>.npy
+SEG_DATASETS = ("fgadr", "idrid")
+INPUT_ENHANCE_MODES = ("none", "green_clahe")
 
 FGADR_MASK_DIRS = {"MA": "Microaneurysms_Masks", "HE": "Hemohedge_Masks",
                    "EX": "HardExudate_Masks", "SE": "SoftExudate_Masks"}
@@ -41,6 +48,37 @@ class SegSample:
     source: str                       # "fgadr" | "idrid"
     split: str = "train"              # train | val | test
     masks: dict[str, str] = field(default_factory=dict)   # lesion -> path (missing key == empty mask)
+
+
+def validate_seg_datasets(datasets: Sequence[str]) -> list[str]:
+    ds_list = [str(d) for d in datasets]
+    if not ds_list:
+        raise ValueError("seg.datasets must not be empty")
+    bad = [d for d in ds_list if d not in SEG_DATASETS]
+    if bad:
+        raise ValueError(
+            f"seg.datasets may only contain {SEG_DATASETS} (DDR is forbidden to prevent LODO leakage); got {ds_list!r}"
+        )
+    return ds_list
+
+
+def enhance_seg_rgb(rgb_u8: np.ndarray, mode: str = "green_clahe") -> np.ndarray:
+    """Apply segmenter-only online enhancement to a single uint8 RGB image (H, W, 3)."""
+    if mode == "none":
+        return rgb_u8
+    if mode == "green_clahe":
+        return clahe_green_rgb(rgb_u8, clip_limit=2.0, tiles=8)
+    raise ValueError(f"seg.input_enhance must be one of {INPUT_ENHANCE_MODES}, got {mode!r}")
+
+
+def enhance_seg_rgb_batch(rgb_batch_u8: np.ndarray, mode: str = "green_clahe") -> np.ndarray:
+    """Apply segmenter-only online enhancement to a batch of uint8 RGB images (B, H, W, 3)."""
+    if mode == "none":
+        return np.asarray(rgb_batch_u8)
+    if mode == "green_clahe":
+        arr = np.asarray(rgb_batch_u8)
+        return np.stack([clahe_green_rgb(arr[i], clip_limit=2.0, tiles=8) for i in range(len(arr))], axis=0)
+    raise ValueError(f"seg.input_enhance must be one of {INPUT_ENHANCE_MODES}, got {mode!r}")
 
 
 def collect_fgadr(raw_root: str) -> list[tuple[SegSample, int]]:
@@ -75,37 +113,43 @@ def collect_idrid(raw_root: str) -> list[SegSample]:
 
 
 def make_splits(raw_root: str, split_seed: int, fgadr_fractions=(0.8, 0.1, 0.1),
-                idrid_val_frac: float = 0.15) -> dict[str, list[SegSample]]:
+                idrid_val_frac: float = 0.15,
+                datasets: Sequence[str] = SEG_DATASETS) -> dict[str, list[SegSample]]:
+    ds_list = validate_seg_datasets(datasets)
     names = ("train", "val", "test")
     out: dict[str, list[SegSample]] = {n: [] for n in names}
-    fg = collect_fgadr(raw_root)
-    labels = np.array([g for _, g in fg])
-    idx = grouped_stratified_split(labels, np.arange(len(fg)).astype(str), fgadr_fractions,
-                                   dataset_rng(split_seed, "seg_fgadr"), num_classes=5)
-    for (s, _), i in zip(fg, idx):
-        s.split = names[i]
-        out[s.split].append(s)
-    idr = collect_idrid(raw_root)
-    rng = dataset_rng(split_seed, "seg_idrid")
-    tr = [s for s in idr if s.split == "train"]
-    perm = rng.permutation(len(tr))
-    n_val = max(1, int(round(len(tr) * idrid_val_frac)))
-    for k, j in enumerate(perm):
-        tr[j].split = "val" if k < n_val else "train"
-    for s in idr:
-        out[s.split].append(s)
+    if "fgadr" in ds_list:
+        fg = collect_fgadr(raw_root)
+        labels = np.array([g for _, g in fg])
+        idx = grouped_stratified_split(labels, np.arange(len(fg)).astype(str), fgadr_fractions,
+                                       dataset_rng(split_seed, "seg_fgadr"), num_classes=5)
+        for (s, _), i in zip(fg, idx):
+            s.split = names[i]
+            out[s.split].append(s)
+    if "idrid" in ds_list:
+        idr = collect_idrid(raw_root)
+        rng = dataset_rng(split_seed, "seg_idrid")
+        tr = [s for s in idr if s.split == "train"]
+        perm = rng.permutation(len(tr))
+        n_val = max(1, int(round(len(tr) * idrid_val_frac)))
+        for k, j in enumerate(perm):
+            tr[j].split = "val" if k < n_val else "train"
+        for s in idr:
+            out[s.split].append(s)
     for n in names:
         out[n].sort(key=lambda s: (s.source, s.stem))
     return out
 
 
-def load_sample(s: SegSample, size: int, thresh_ratio: float = 0.08, square_mode: str = "pad"):
+def load_sample(s: SegSample, size: int, thresh_ratio: float = 0.08, square_mode: str = "pad",
+                input_enhance: str = "green_clahe"):
     """-> (rgb uint8 (S,S,3), targets uint8 (5,S,S) in {0,1} ordered MA,HE,EX,SE,UNION) or None if unreadable."""
     img = cv2.imread(s.image_path, cv2.IMREAD_COLOR)
     if img is None:
         return None
     out, bbox = crop_square_resize(img, size, thresh_ratio, square_mode)
     rgb = cv2.cvtColor(out, cv2.COLOR_BGR2RGB)
+    rgb = enhance_seg_rgb(rgb, input_enhance)
     tg = np.zeros((5, size, size), np.uint8)
     for k, les in enumerate(LESIONS):
         p = s.masks.get(les)
@@ -122,12 +166,12 @@ def load_sample(s: SegSample, size: int, thresh_ratio: float = 0.08, square_mode
     return rgb, tg
 
 
-def load_split(samples: list[SegSample], size: int, thresh_ratio: float, square_mode: str):
+def load_split(samples: list[SegSample], size: int, thresh_ratio: float, square_mode: str,
+               input_enhance: str = "green_clahe"):
     imgs, tgts, srcs = [], [], []
     for s in samples:
-        r = load_sample(s, size, thresh_ratio, square_mode)
+        r = load_sample(s, size, thresh_ratio, square_mode, input_enhance=input_enhance)
         if r is None:
             continue
         imgs.append(r[0]); tgts.append(r[1]); srcs.append(s.source)
     return np.stack(imgs), np.stack(tgts), np.array(srcs)
-

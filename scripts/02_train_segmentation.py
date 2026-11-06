@@ -3,17 +3,18 @@
 
 Stages (default both):
   train  longer budget, early stopping on validation Dice, per-lesion Dice/IoU logged into
-         runs/segmentation/unet/<fold-less>/seed_<s>/ with the same DONE.json completion-token protocol
+         runs/<stage>/unet/fgadr_idrid/seed_<s>/ with the same DONE.json completion-token protocol
   pools  predict soft masks for ALL cached grading images and store them as a uint8 cache
-         cache/masks/<tag>/<ds>_{ma,he,ex,se,union}.npy  (resumable per chunk; needs --yes: it writes GBs)
+         cache/masks/<tag>/<ds>_{ma,he,ex,se,union}.npy  (resumable per chunk; prints disk vs free space, needs --yes)
 
   python scripts/02_train_segmentation.py --dry-run
   python scripts/02_train_segmentation.py --smoke              # tiny subset, 2 epochs, pools for 64 rows/dataset
   python scripts/02_train_segmentation.py --stages train
   python scripts/02_train_segmentation.py --stages pools --yes
-  python scripts/02_train_segmentation.py --set seg.train_size=512 pool.mask_cache_size=256   # higher resolution
+  python scripts/02_train_segmentation.py --set seg.train_size=512 pool.mask_cache_size=384 --yes
 """
 import argparse
+import shutil
 import sys
 import traceback
 from pathlib import Path
@@ -21,10 +22,47 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.common.config import add_common_args, deep_merge, load_yaml, parse_overrides  # noqa: E402
+from src.seg.data import validate_seg_datasets  # noqa: E402
 from src.training.runfolder import (RunLocked, execute_run, graceful_signals, plan_action,  # noqa: E402
                                     run_dir_for)
 
 GIB = 2 ** 30
+
+
+def _pool_counts_and_estimate(cfg: dict, smoke: bool, dry_run: bool) -> tuple[dict[str, int], list[tuple[str, Path]], int, int, Path]:
+    import numpy as np
+    from src.data.build import out_paths, stage_records
+    from src.data.registry import HASH_ONLY_DATASETS
+    from src.seg.engine import estimate_pool_bytes
+
+    dcfg = cfg["_data"]
+    P = out_paths(dcfg)
+    names = cfg["pool"]["datasets"] or [d for d in dcfg["datasets"] + dcfg.get("extra_datasets", [])
+                                        if d not in HASH_ONLY_DATASETS]
+    counts: dict[str, int] = {}
+    missing_cache: list[tuple[str, Path]] = []
+    for ds in names:
+        p = P["cache"] / f"{ds}_rgb.npy"
+        if p.exists():
+            counts[ds] = int(np.load(p, mmap_mode="r").shape[0])
+        else:
+            missing_cache.append((ds, p))
+    if missing_cache and dry_run:
+        recs, _ = stage_records(dcfg, [ds for ds, _ in missing_cache], verbose=False)
+        for ds, _ in missing_cache:
+            counts[ds] = len(recs[ds])
+    limit = cfg["smoke"]["pool_limit"] if smoke else None
+    if limit:
+        counts = {k: min(v, limit) for k, v in counts.items()}
+    mask_size = int(cfg["pool"]["mask_cache_size"])
+    infer_size = int(cfg["seg"].get("infer_size") or cfg["seg"]["train_size"])
+    need = estimate_pool_bytes(counts, mask_size)
+    P["root"].mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(P["root"]).free
+    print(f"[pools] datasets={counts}  train_size={cfg['seg']['train_size']}  infer_size={infer_size}  "
+          f"mask_cache_size={mask_size}  input_enhance={cfg['seg'].get('input_enhance', 'green_clahe')}  "
+          f"needs ~{need / GIB:.2f} GiB (5 lesion pools, uint8), free {free / GIB:.1f} GiB")
+    return counts, missing_cache, need, free, P["cache"]
 
 
 def main(argv=None) -> int:
@@ -47,15 +85,18 @@ def main(argv=None) -> int:
     cfg["_data"] = load_yaml(cfg["data_config"])
     if args.smoke:
         cfg["_smoke"] = {"n_train": cfg["smoke"]["n_train"], "n_eval": cfg["smoke"]["n_eval"]}
+
+    seg_datasets = validate_seg_datasets(cfg["seg"].get("datasets") or ["fgadr", "idrid"])
+    fold_tag = "_".join(seg_datasets)
     seeds = args.seeds or cfg["seeds"]
     runs_root = Path(cfg["runs_root"]) / ("_smoke" if args.smoke else "")
     rc = 0
 
     if "train" in args.stages:
         for seed in seeds:
-            rd = run_dir_for(runs_root, cfg["stage"], "unet", "fgadr_idrid", seed)
+            rd = run_dir_for(runs_root, cfg["stage"], "unet", fold_tag, seed)
             action, why = plan_action(rd, args.force)
-            print(f"[seg] seed={seed} {action} ({why}) -> {rd}")
+            print(f"[seg] datasets={seg_datasets} seed={seed} {action} ({why}) -> {rd}")
             if args.dry_run or action in ("SKIP", "LOCKED"):
                 continue
             from src.seg.engine import train_seg_run
@@ -73,39 +114,8 @@ def main(argv=None) -> int:
                 rc = 1
 
     if "pools" in args.stages:
-        from src.data.build import out_paths, stage_records
-        from src.data.registry import HASH_ONLY_DATASETS
-        from src.seg.engine import estimate_pool_bytes, generate_pools
-        import shutil
-        dcfg = cfg["_data"]
-        P = out_paths(dcfg)
-        names = cfg["pool"]["datasets"] or [d for d in dcfg["datasets"] + dcfg.get("extra_datasets", [])
-                                            if d not in HASH_ONLY_DATASETS]
-        import numpy as np
-        counts = {}
-        missing_cache = []
-        for ds in names:
-            p = P["cache"] / f"{ds}_rgb.npy"
-            if p.exists():
-                counts[ds] = int(np.load(p, mmap_mode="r").shape[0])
-            else:
-                missing_cache.append((ds, p))
-        if missing_cache and args.dry_run:
-            # In --dry-run before 00_preprocess.py has built the RGB cache, read raw manifest counts for the estimate.
-            recs, _ = stage_records(dcfg, [ds for ds, _ in missing_cache], verbose=False)
-            for ds, _ in missing_cache:
-                counts[ds] = len(recs[ds])
-        limit = cfg["smoke"]["pool_limit"] if args.smoke else None
-        if limit:
-            counts = {k: min(v, limit) for k, v in counts.items()}
-        mask_size = int(cfg["pool"]["mask_cache_size"])
-        infer_size = int(cfg["seg"].get("infer_size") or cfg["seg"]["train_size"])
-        need = estimate_pool_bytes(counts, mask_size)
-        P["root"].mkdir(parents=True, exist_ok=True)
-        free = shutil.disk_usage(P["root"]).free
-        print(f"[pools] datasets={counts}  train_size={cfg['seg']['train_size']}  infer_size={infer_size}  "
-              f"mask_cache_size={mask_size}  needs ~{need / GIB:.2f} GiB (5 lesion pools, uint8), "
-              f"free {free / GIB:.1f} GiB")
+        from src.seg.engine import generate_pools
+        counts, missing_cache, need, free, cache_dir = _pool_counts_and_estimate(cfg, args.smoke, args.dry_run)
         if args.dry_run:
             return rc
         if missing_cache:
@@ -119,18 +129,21 @@ def main(argv=None) -> int:
             print(">> ABORT: not enough free disk", file=sys.stderr)
             return 4
         seed = seeds[0]
-        rd = run_dir_for(runs_root, cfg["stage"], "unet", "fgadr_idrid", seed)
+        rd = run_dir_for(runs_root, cfg["stage"], "unet", fold_tag, seed)
         from src.training.runfolder import validate_done
         ok, why = validate_done(rd)
         if not ok:
             print(f"!! segmentation run {rd} has no valid DONE.json ({why}); train first", file=sys.stderr)
             return 2
-        generate_pools(rd / "best.pt", P["cache"], list(counts), cfg["pool"]["tag"],
+        mask_size = int(cfg["pool"]["mask_cache_size"])
+        infer_size = int(cfg["seg"].get("infer_size") or cfg["seg"]["train_size"])
+        limit = cfg["smoke"]["pool_limit"] if args.smoke else None
+        generate_pools(rd / "best.pt", cache_dir, list(counts), cfg["pool"]["tag"],
                        mask_size=mask_size, batch_size=int(cfg["pool"]["batch_size"]),
-                       chunk=int(cfg["pool"]["chunk"]), infer_size=infer_size, limit=limit)
+                       chunk=int(cfg["pool"]["chunk"]), infer_size=infer_size,
+                       input_enhance=str(cfg["seg"].get("input_enhance", "green_clahe")), limit=limit)
     return rc
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

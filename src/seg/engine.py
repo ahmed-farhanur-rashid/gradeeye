@@ -1,12 +1,16 @@
 """Segmentation engine: one 5-head U-Net (MA, HE, EX, SE, UNION) + soft-mask pool generation.
 
-* Training: FGADR + IDRiD only; AdamW + cosine, bf16, GPU augmentation of image AND masks together
-  (``GPUAugment`` geometric op on the concatenation), early stopping on validation mean Dice over the 5 heads,
-  per-lesion Dice / IoU logged for val every epoch and for val/test at the end (``metrics.json``).
-  Runs inside the same run-folder / DONE.json protocol as the grading runs (folder ``runs/segmentation/seed_<s>``).
-* Pools: for every cached grading image (all four LODO datasets + extras) predict soft probabilities and store
-  ``uint8(round(p * 255))`` (SOFT, not binarised) at ``pool.mask_cache_size`` in ``cache/masks/<tag>/<ds>_<lesion>.npy``
-  (same row order as the RGB cache). Resumable per chunk (status file); a chunk that is marked done is skipped.
+* Training: FGADR + IDRiD only (``seg.datasets = [fgadr, idrid]``; DDR is forbidden); AdamW (optional no weight
+  decay on norm/bias), cosine LR schedule (per-step or per-epoch), optional EMA weights, bf16, online segmenter-only
+  input enhancement (``seg.input_enhance``: ``none`` | ``green_clahe``), GPU geometric+photometric augmentation of
+  image AND masks together, configurable ``pos_weight_cap`` (default 1000) and ``batch_level_dice`` (default false),
+  early stopping on validation mean Dice over the 5 heads, per-lesion Dice / IoU logged for val every epoch and for
+  val/test at the end (``metrics.json``).
+  Runs inside the same run-folder / DONE.json protocol as the grading runs.
+* Pools: for every cached grading image (all four LODO datasets + extras) apply the checkpoint's ``input_enhance``
+  online to the segmenter input only, predict soft probabilities, and store ``uint8(round(p * 255))`` (SOFT, not
+  binarised) at ``pool.mask_cache_size`` (default 384) in ``cache/masks/<tag>/<ds>_<lesion>.npy`` (same row order as
+  the RGB cache). Resumable per chunk (status file); a chunk that is marked done is skipped.
 """
 from __future__ import annotations
 
@@ -23,34 +27,64 @@ import torch.nn.functional as F
 from src.common.fileio import atomic_torch_save, atomic_write_json, env_info, git_info, sha256_file
 from src.data import cache as C
 from src.models.segmentation import UNetVessel
-from src.seg.data import HEAD_NAMES, MASK_CACHE_NAMES, load_split, make_splits
+from src.seg.data import (HEAD_NAMES, INPUT_ENHANCE_MODES, MASK_CACHE_NAMES, enhance_seg_rgb_batch, load_split,
+                          make_splits, validate_seg_datasets)
 from src.training.augment import GPUAugment, normalize_and_concat
+from src.training.ema import ModelEMA
 from src.training.engine import _clean, seed_everything, setup_backends
 from src.training.optimizers import lr_factor
 
+VALID_TRAIN_SIZES = (384, 512)
 LOG_COLUMNS = ["epoch", "train_loss", "val_mean_dice", "lr"] + [f"val_dice_{h}" for h in HEAD_NAMES] + \
               [f"val_iou_{h}" for h in HEAD_NAMES] + ["elapsed_sec"]
 
 
 class MultiHeadBCEDice(nn.Module):
-    """0.5*BCE(pos_weight per head) + 0.5*soft-Dice, averaged over heads (as in the previous multi-task U-Net)."""
+    """0.5*BCE(pos_weight per head) + 0.5*soft-Dice, averaged over heads.
 
-    def __init__(self, pos_weight: torch.Tensor):
+    * ``batch_level_dice=False`` (default): spatial Dice per (sample, head) over dim=(2, 3), then mean.
+    * ``batch_level_dice=True``           : batch-level Dice per head over dim=(0, 2, 3), then mean over heads.
+    """
+
+    def __init__(self, pos_weight: torch.Tensor, batch_level_dice: bool = False):
         super().__init__()
         self.bce = nn.BCEWithLogitsLoss(pos_weight=pos_weight.view(1, -1, 1, 1))
+        self.batch_level_dice = bool(batch_level_dice)
 
     def forward(self, logits, target):
         bce = self.bce(logits, target)
         p = torch.sigmoid(logits)
-        num = 2 * (p * target).sum(dim=(2, 3))
-        den = (p + target).sum(dim=(2, 3)) + 1e-6
+        reduce_dims = (0, 2, 3) if self.batch_level_dice else (2, 3)
+        num = 2 * (p * target).sum(dim=reduce_dims)
+        den = (p + target).sum(dim=reduce_dims) + 1e-6
         dice = (1 - num / den).mean()
         return 0.5 * bce + 0.5 * dice
 
 
 def estimate_pos_weight(tgt: np.ndarray, cap: float = 1000.0) -> torch.Tensor:
     prev = np.clip(tgt.reshape(len(tgt), 5, -1).mean((0, 2)), 1e-5, 0.5)
-    return torch.from_numpy(np.minimum((1 - prev) / prev, cap).astype(np.float32))
+    return torch.from_numpy(np.minimum((1 - prev) / prev, float(cap)).astype(np.float32))
+
+
+def build_seg_optimizer(model: nn.Module, lr: float, weight_decay: float,
+                        no_wd_norm_bias: bool = True) -> torch.optim.Optimizer:
+    if not no_wd_norm_bias:
+        return torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+    decay, no_decay = [], []
+    for name, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        lname = name.lower()
+        if p.ndim <= 1 or name.endswith(".bias") or "bn" in lname or "norm" in lname:
+            no_decay.append(p)
+        else:
+            decay.append(p)
+    groups = []
+    if decay:
+        groups.append({"params": decay, "weight_decay": weight_decay})
+    if no_decay:
+        groups.append({"params": no_decay, "weight_decay": 0.0})
+    return torch.optim.AdamW(groups, lr=lr)
 
 
 @torch.no_grad()
@@ -86,46 +120,84 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
     seed_everything(seed)
     setup_backends({"tf32": True})
     bf16 = dev.type == "cuda"
-    size = int(sc["train_size"])
-    infer_size = int(sc.get("infer_size") or size)
 
-    splits = make_splits(dcfg["raw_root"], int(sc["split_seed"]), tuple(sc["fgadr_fractions"]), float(sc["idrid_val_frac"]))
+    datasets = validate_seg_datasets(sc.get("datasets") or ["fgadr", "idrid"])
+    size = int(sc["train_size"])
+    if size not in VALID_TRAIN_SIZES:
+        raise ValueError(f"seg.train_size must be one of {VALID_TRAIN_SIZES}, got {size}")
+    infer_size = int(sc.get("infer_size") or size)
+    input_enhance = str(sc.get("input_enhance", "green_clahe"))
+    if input_enhance not in INPUT_ENHANCE_MODES:
+        raise ValueError(f"seg.input_enhance must be one of {INPUT_ENHANCE_MODES}, got {input_enhance!r}")
+    pos_weight_cap = float(sc.get("pos_weight_cap", 1000.0))
+    batch_level_dice = bool(sc.get("batch_level_dice", False))
+    cosine_per_step = bool(sc.get("cosine_per_step", True))
+    use_ema = bool(sc.get("ema", True))
+    ema_decay = float(sc.get("ema_decay", 0.999))
+    no_wd_norm_bias = bool(sc.get("no_wd_norm_bias", True))
+
+    splits = make_splits(dcfg["raw_root"], int(sc["split_seed"]), tuple(sc["fgadr_fractions"]),
+                         float(sc["idrid_val_frac"]), datasets=datasets)
     if cfg.get("_smoke"):
         n = int(cfg["_smoke"]["n_train"]); ne = int(cfg["_smoke"]["n_eval"])
         splits = {"train": splits["train"][:: max(1, len(splits["train"]) // n)][:n],
                   "val": splits["val"][:: max(1, len(splits["val"]) // ne)][:ne],
                   "test": splits["test"][:: max(1, len(splits["test"]) // ne)][:ne]}
-    data = {k: load_split(v, size, dcfg["crop_thresh_ratio"], dcfg["square_mode"]) for k, v in splits.items()}
+    data = {k: load_split(v, size, dcfg["crop_thresh_ratio"], dcfg["square_mode"], input_enhance=input_enhance)
+            for k, v in splits.items()}
     print({k: len(v[0]) for k, v in data.items()}, flush=True)
 
     model = UNetVessel(encoder=sc["encoder"], pretrained=bool(sc["pretrained"]), out_channels=5).to(dev)
-    pw = estimate_pos_weight(data["train"][1]).to(dev)
-    crit = MultiHeadBCEDice(pw)
-    opt = torch.optim.AdamW(model.parameters(), lr=float(sc["lr"]), weight_decay=float(sc["weight_decay"]))
+    ema = ModelEMA(model, decay=ema_decay) if (use_ema and ema_decay > 0.0) else None
+    pw = estimate_pos_weight(data["train"][1], cap=pos_weight_cap).to(dev)
+    crit = MultiHeadBCEDice(pw, batch_level_dice=batch_level_dice)
+    base_lr = float(sc["lr"])
+    opt = build_seg_optimizer(model, lr=base_lr, weight_decay=float(sc["weight_decay"]),
+                              no_wd_norm_bias=no_wd_norm_bias)
     aug = GPUAugment(sc.get("aug", {}), dev, seed)
     rng = np.random.default_rng(seed)
     bs = int(sc["batch_size"])
     imgs, tgts, _ = data["train"]
-    meta = {"status": "running", "git": git_info("."), "env": env_info(), "seed": seed, "n": {k: len(v[0]) for k, v in data.items()},
-            "pos_weight": pw.cpu().tolist(), "split_seed": sc["split_seed"],
-            "sources": {k: {s: int((v[2] == s).sum()) for s in np.unique(v[2])} for k, v in data.items()}}
+    epochs = int(sc["max_epochs"])
+    warmup_epochs = int(sc["warmup_epochs"])
+    steps_per_epoch = max(1, len(imgs) // bs)
+    total_steps = epochs * steps_per_epoch
+    warmup_steps = warmup_epochs * steps_per_epoch
+
+    meta = {
+        "status": "running", "git": git_info("."), "env": env_info(), "seed": seed,
+        "datasets": datasets, "train_size": size, "infer_size": infer_size,
+        "input_enhance": input_enhance, "pos_weight_cap": pos_weight_cap,
+        "pos_weight": pw.cpu().tolist(), "batch_level_dice": batch_level_dice,
+        "cosine_per_step": cosine_per_step, "ema": bool(ema is not None),
+        "ema_decay": ema_decay if ema is not None else None,
+        "no_wd_norm_bias": no_wd_norm_bias,
+        "n": {k: len(v[0]) for k, v in data.items()}, "split_seed": sc["split_seed"],
+        "sources": {k: {s: int((v[2] == s).sum()) for s in np.unique(v[2])} for k, v in data.items()},
+    }
     atomic_write_json(run_dir / "meta.json", _clean(meta))
     atomic_write_json(run_dir / "config.json", _clean(cfg))
 
     f = open(run_dir / "train_log.csv", "w", newline="")
     w = csv.DictWriter(f, fieldnames=LOG_COLUMNS)
     w.writeheader()
-    best, bad, natural_end, epochs = {"dice": -1.0, "epoch": -1}, 0, None, int(sc["max_epochs"])
+    best, bad, natural_end = {"dice": -1.0, "epoch": -1}, 0, None
+    global_step = 0
     try:
         for ep in range(1, epochs + 1):
             model.train()
-            lr = float(sc["lr"]) * lr_factor(ep - 1, int(sc["warmup_epochs"]), epochs)
-            for g in opt.param_groups:
-                g["lr"] = lr
+            lr = base_lr * lr_factor(ep - 1, warmup_epochs, epochs)
+            if not cosine_per_step:
+                for g in opt.param_groups:
+                    g["lr"] = lr
             perm = rng.permutation(len(imgs))
             loss_sum = torch.zeros((), device=dev)
             nb = 0
             for s in range(0, len(perm) - bs + 1 if len(perm) >= bs else 1, bs):
+                if cosine_per_step:
+                    lr = base_lr * lr_factor(global_step, warmup_steps, total_steps)
+                    for g in opt.param_groups:
+                        g["lr"] = lr
                 idx = np.sort(perm[s:s + bs])
                 x = torch.from_numpy(imgs[idx]).to(dev).permute(0, 3, 1, 2).float()
                 y = torch.from_numpy(tgts[idx]).to(dev).float()
@@ -138,11 +210,16 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
                 loss.backward()
                 nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 opt.step()
+                if ema is not None:
+                    ema.update(model)
                 loss_sum += loss.detach()
                 nb += 1
+                global_step += 1
             tl = float((loss_sum / max(nb, 1)).item())
             if not math.isfinite(tl):
                 raise FloatingPointError("non-finite segmentation loss")
+            if ema is not None:
+                ema.swap_in(model)
             val = eval_dice_iou(model, data["val"][0], data["val"][1], dev, bs, bf16)
             row = {"epoch": ep, "train_loss": tl, "val_mean_dice": val["mean_dice"], "lr": lr,
                    "elapsed_sec": time.time() - t0}
@@ -156,23 +233,28 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
             )
             print(f"[seg] epoch {ep}/{epochs} loss={tl:.4f} val_mean_dice={val['mean_dice']:.4f}  [{per_str}]", flush=True)
             if val["mean_dice"] > best["dice"] + 1e-6:
-                best, bad = {"dice": val["mean_dice"], "epoch": ep}, 0
+                best, bad = {"dice": val["mean_dice"], "epoch": ep, "per_head": val["per_head"]}, 0
                 atomic_torch_save({"model_state": {k: v.detach().cpu() for k, v in model.state_dict().items()},
                                    "encoder": sc["encoder"], "head_names": list(HEAD_NAMES), "train_size": size,
-                                   "infer_size": infer_size, "val_mean_dice": best["dice"], "epoch": ep},
+                                   "infer_size": infer_size, "input_enhance": input_enhance,
+                                   "pos_weight_cap": pos_weight_cap, "batch_level_dice": batch_level_dice,
+                                   "ema": bool(ema is not None), "val_mean_dice": best["dice"], "epoch": ep},
                                   run_dir / "best.pt")
             else:
                 bad += 1
-                if ep >= int(sc["min_epochs"]) and bad >= int(sc["patience"]):
-                    natural_end = "early_stop"
-                    break
+            if ema is not None:
+                ema.swap_out(model)
+            if ep >= int(sc["min_epochs"]) and bad >= int(sc["patience"]):
+                natural_end = "early_stop"
+                break
         natural_end = natural_end or "max_steps"          # DONE vocabulary: max epochs reached == max budget reached
     finally:
         f.close()
 
     ck = torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)
     model.load_state_dict(ck["model_state"])
-    out = {"best": best, "natural_end": natural_end, "epochs_run": ep, "criterion": "val mean Dice over MA,HE,EX,SE,UNION"}
+    out = {"best": best, "natural_end": natural_end, "epochs_run": ep,
+           "criterion": "val mean Dice over MA,HE,EX,SE,UNION"}
     for name in ("val", "test"):
         im, tg, src = data[name]
         res = eval_dice_iou(model, im, tg, dev, bs, bf16)
@@ -197,10 +279,14 @@ def estimate_pool_bytes(counts: dict[str, int], mask_size: int) -> int:
 
 @torch.no_grad()
 def generate_pools(ckpt_path: str | Path, cache_root: str | Path, datasets: list[str], tag: str, *, mask_size: int,
-                   batch_size: int, chunk: int, infer_size: int, force: bool = False, limit: int | None = None) -> dict:
+                   batch_size: int, chunk: int, infer_size: int, input_enhance: str = "green_clahe",
+                   force: bool = False, limit: int | None = None) -> dict:
     """Soft-mask pools for ``datasets`` from the best segmentation checkpoint. Resumable per chunk."""
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    enhance_mode = str(ck.get("input_enhance") or input_enhance)
+    if enhance_mode not in INPUT_ENHANCE_MODES:
+        raise ValueError(f"Unknown checkpoint input_enhance: {enhance_mode!r}")
     model = UNetVessel(encoder=ck["encoder"], pretrained=False, out_channels=5).to(dev)
     model.load_state_dict(ck["model_state"])
     model.eval()
@@ -213,7 +299,6 @@ def generate_pools(ckpt_path: str | Path, cache_root: str | Path, datasets: list
     for ds in datasets:
         rgb = C.open_read(C.rgb_path(cache_root, ds))
         n = len(rgb) if limit is None else min(limit, len(rgb))
-        ok = np.load(C.status_path(cache_root, ds), mmap_mode="r")
         outs = {nm: C.open_or_create(C.mask_path(cache_root, tag, ds, nm), (len(rgb), mask_size, mask_size), np.uint8,
                                      resume=not force) for nm in MASK_CACHE_NAMES}
         st_path = pdir / f"{ds}_pool_status.npy"
@@ -224,7 +309,8 @@ def generate_pools(ckpt_path: str | Path, cache_root: str | Path, datasets: list
                 continue
             for b0 in range(s, e, batch_size):
                 b1 = min(b0 + batch_size, e)
-                x = torch.from_numpy(np.asarray(rgb[b0:b1])).to(dev).permute(0, 3, 1, 2).float()
+                rgb_b = enhance_seg_rgb_batch(rgb[b0:b1], enhance_mode)
+                x = torch.from_numpy(np.ascontiguousarray(rgb_b)).to(dev).permute(0, 3, 1, 2).float()
                 if infer_size != x.shape[-1]:
                     x = F.interpolate(x, size=(infer_size, infer_size), mode="bilinear", antialias=True, align_corners=False)
                 with torch.autocast(device_type=dev.type, dtype=torch.bfloat16, enabled=bf16):
@@ -245,7 +331,7 @@ def generate_pools(ckpt_path: str | Path, cache_root: str | Path, datasets: list
         report[ds] = {"n": int(n), "done": bool((np.asarray(st[:n]) == 1).all())}
     atomic_write_json(pdir / "pool_meta.json", {"tag": tag, "checkpoint": str(ckpt_path), "checkpoint_sha256": ck_sha,
                                                 "mask_size": mask_size, "infer_size": infer_size,
+                                                "input_enhance": enhance_mode,
                                                 "representation": "uint8(round(sigmoid*255)) soft probabilities",
                                                 "head_order": list(MASK_CACHE_NAMES), "datasets": report})
     return report
-
