@@ -38,6 +38,7 @@ from src.models.grader import build_model, get_arch
 from src.training.augment import (GPUAugment, masks_u8_to_float, mixup_batch, normalize_and_concat,
                                   resize_batch, rgb_u8_to_float)
 from src.training.batch_sizes import resolve_batch, scaled_lrs
+from src.training.display import RunUI
 from src.training.ema import ModelEMA
 from src.training.imbalance import check_imbalance_config, class_weight_table_from_train, sampling_weights
 from src.training.optimizers import build_optimizer, lr_factor, set_lr
@@ -328,6 +329,16 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
     _write_meta(run_dir, meta)
     atomic_write_json(run_dir / "config.json", _clean({k: v for k, v in cfg.items()}))
 
+    ui = RunUI()
+    ui.run_header(stage=run["stage"], variant=run["variant"], arch=arch, fold=fold, seed=seed,
+                  device=str(device), bf16=bf16,
+                  compile_on=bool(cfg["speed"].get("compile", True) and device.type == "cuda"),
+                  effective=bs["effective"], micro=bs["micro"], accum=bs["accum"],
+                  p1=p1, p2=p2, select_metric=select_metric,
+                  n_train=len(train_df), n_val=len(val_df), n_id=len(id_df), n_ood=len(ood_df),
+                  masks=mask_names, pilot=bool(cfg.get("_pilot")), smoke=bool(cfg.get("_smoke")),
+                  profile=profile)
+
     log_path = run_dir / "train_log.csv"
     log_f = open(log_path, "w", newline="")
     log_w = csv.DictWriter(log_f, fieldnames=LOG_COLUMNS)
@@ -354,6 +365,10 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
                                      fused=bool(cfg["speed"].get("fused_adamw", True)))
             params = [p for p in model.parameters() if p.requires_grad]
             warm = int(sch["phase1_warmup_steps"] if phase == 1 else sch["phase2_warmup_steps"])
+            ui.phase_start(phase=phase, n_steps=n_steps, warmup=warm, frozen=(phase == 1),
+                           head_lr=float(ocfg["head_lr_phase1"]) if phase == 1 else lrs["head_lr"],
+                           backbone_lr=None if phase == 1 else lrs["backbone_lr"],
+                           total_steps=p1 + p2)
             bad = 0
             model.train()
             loss_sum = torch.zeros((), device=device)
@@ -380,6 +395,7 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
                 ema.update(model)
                 step += 1
                 n_logged += 1
+                ui.on_step(step)
 
                 if profile and step == int(cfg["_profile"]["warmup_steps"]):      # exclude compile warm-up
                     if device.type == "cuda":
@@ -428,6 +444,9 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
                                            "arch": arch, "in_chans": int(run["in_chans"]),
                                            "img_size": int(cfg["model"]["img_size"]),
                                            "config_hash": meta["config_hash"]}, run_dir / "best.pt")
+                    ui.on_eval(step=step, total=p1 + p2, phase=phase, qwk=qwk, qwk_src=qwk_src,
+                               macro_f1=float(m["macro_f1"]), improved=improved, best=best,
+                               elapsed=time.time() - t_start)
                     if phase == 2:
                         bad = 0 if improved else bad + 1
                     for r in pending_rows:
@@ -436,6 +455,7 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
                     log_f.flush()
                     if phase == 2 and (s + 1) >= min_p2 and bad >= patience:
                         natural_end = "early_stop"
+                        ui.early_stop(patience=patience, best=best, elapsed=time.time() - t_start)
                         break
             if natural_end:
                 break
@@ -447,7 +467,10 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
             log_w.writerow(r)
         pending_rows.clear()
         log_f.flush()
+        if not profile:
+            ui.finish(natural_end=natural_end, best=best, wall=time.time() - t_start)
     finally:
+        ui.shutdown()
         log_f.close()
         del it
         del loader, val_loader
@@ -508,4 +531,8 @@ def train_run(cfg: dict, run_dir: str | Path) -> str:
                  "wall_sec": time.time() - t_start, "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
                  "peak_gpu_mem_gib": (torch.cuda.max_memory_allocated() / 2**30) if device.type == "cuda" else None})
     _write_meta(run_dir, meta)
+    ui.summary(stage=run["stage"], arch=arch, fold=fold, seed=seed, natural_end=natural_end, best=best,
+               wall=time.time() - t_start, val_qwk=float(results["val"]["qwk"]),
+               id_qwk=float(results["id_test"]["qwk"]), ood_qwk=float(results["ood_test"]["qwk"]),
+               select_metric=select_metric)
     return natural_end

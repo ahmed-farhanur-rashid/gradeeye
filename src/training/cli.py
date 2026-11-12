@@ -21,6 +21,7 @@ import traceback
 from pathlib import Path
 
 from src.common.config import add_common_args, config_hash, deep_merge, load_yaml, parse_overrides
+from src.training.display import RunUI
 from src.training.imbalance import POOLS
 from src.training.runfolder import (RunLocked, execute_run, graceful_signals, plan_action, run_dir_for)
 
@@ -138,6 +139,8 @@ def main_stage(*, script: str, variant: str, fixed_pool: str | None, argv=None) 
     from src.training.engine import train_run                # heavy import only when really training
 
     failures, t0 = [], time.time()
+    n_to_run = cnt["RUN"] + cnt["RESTART"] + cnt["FORCE"]
+    done = 0
     with graceful_signals():
         try:
             for a, f, s, rd, action, why in plans:
@@ -147,6 +150,7 @@ def main_stage(*, script: str, variant: str, fixed_pool: str | None, argv=None) 
                 cfg = build_run_config(base, args.overrides, arch=a, fold=f, seed=s, variant=variant, pool=pool,
                                        smoke=args.smoke, pilot=args.pilot, profile=args.profile)
                 print(f"== {action}: {stage}/{a}/{f}/seed_{s}", flush=True)
+                failed = False
                 try:
                     if args.pilot or args.profile:
                         # still lock + discard-partial, but NO DONE.json for pilot/profile output
@@ -165,8 +169,11 @@ def main_stage(*, script: str, variant: str, fixed_pool: str | None, argv=None) 
                     traceback.print_exc()
                     failures.append(f"{stage}/{a}/{f}/seed_{s}")
                     print(f"!! FAILED (no DONE.json written): {rd}", flush=True)
-                    if args.fail_fast:
-                        break
+                    failed = True
+                done += 1
+                RunUI().matrix_progress(done, n_to_run, time.time() - t0, len(failures))
+                if failed and args.fail_fast:
+                    break
         except KeyboardInterrupt:
             print("\ninterrupted: the current run has NO DONE.json and will be discarded + retrained on the next "
                   "invocation; locks released.", file=sys.stderr)

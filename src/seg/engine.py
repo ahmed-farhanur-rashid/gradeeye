@@ -30,6 +30,7 @@ from src.models.segmentation import UNetVessel
 from src.seg.data import (HEAD_NAMES, INPUT_ENHANCE_MODES, MASK_CACHE_NAMES, enhance_seg_rgb_batch, load_split,
                           make_splits, validate_seg_datasets)
 from src.training.augment import GPUAugment, normalize_and_concat
+from src.training.display import RunUI
 from src.training.ema import ModelEMA
 from src.training.engine import _clean, seed_everything, setup_backends
 from src.training.optimizers import lr_factor
@@ -145,7 +146,7 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
                   "test": splits["test"][:: max(1, len(splits["test"]) // ne)][:ne]}
     data = {k: load_split(v, size, dcfg["crop_thresh_ratio"], dcfg["square_mode"], input_enhance=input_enhance)
             for k, v in splits.items()}
-    print({k: len(v[0]) for k, v in data.items()}, flush=True)
+    ui = RunUI()
 
     model = UNetVessel(encoder=sc["encoder"], pretrained=bool(sc["pretrained"]), out_channels=5).to(dev)
     ema = ModelEMA(model, decay=ema_decay) if (use_ema and ema_decay > 0.0) else None
@@ -163,6 +164,10 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
     steps_per_epoch = max(1, len(imgs) // bs)
     total_steps = epochs * steps_per_epoch
     warmup_steps = warmup_epochs * steps_per_epoch
+    ui.seg_header(datasets=tuple(datasets), size=size, enhance=input_enhance, batch=bs, epochs=epochs,
+                  patience=int(sc["patience"]), encoder=sc["encoder"], device=str(dev),
+                  n_train=len(data["train"][0]), n_val=len(data["val"][0]), n_test=len(data["test"][0]),
+                  ema=ema is not None, smoke=bool(cfg.get("_smoke")))
 
     meta = {
         "status": "running", "git": git_info("."), "env": env_info(), "seed": seed,
@@ -228,11 +233,12 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
                 row[f"val_iou_{h}"] = val["per_head"][h]["iou"]
             w.writerow(row)
             f.flush()
-            per_str = " ".join(
-                f"{h}:D={val['per_head'][h]['dice']:.3f}/I={val['per_head'][h]['iou']:.3f}" for h in HEAD_NAMES
-            )
-            print(f"[seg] epoch {ep}/{epochs} loss={tl:.4f} val_mean_dice={val['mean_dice']:.4f}  [{per_str}]", flush=True)
-            if val["mean_dice"] > best["dice"] + 1e-6:
+            improved = val["mean_dice"] > best["dice"] + 1e-6
+            ui.seg_epoch(ep=ep, epochs=epochs, loss=tl, mean_dice=val["mean_dice"],
+                         per_head={h: val["per_head"][h]["dice"] for h in HEAD_NAMES},
+                         best_dice=val["mean_dice"] if improved else best["dice"],
+                         improved=improved, elapsed=time.time() - t0)
+            if improved:
                 best, bad = {"dice": val["mean_dice"], "epoch": ep, "per_head": val["per_head"]}, 0
                 atomic_torch_save({"model_state": {k: v.detach().cpu() for k, v in model.state_dict().items()},
                                    "encoder": sc["encoder"], "head_names": list(HEAD_NAMES), "train_size": size,
@@ -263,6 +269,8 @@ def train_seg_run(cfg: dict, run_dir: str | Path) -> str:
     atomic_write_json(run_dir / "metrics.json", _clean(out))
     meta.update(status="finished", wall_sec=time.time() - t0, best=best)
     atomic_write_json(run_dir / "meta.json", _clean(meta))
+    ui.seg_finish(natural_end=natural_end, best=best, epochs_run=ep, wall=time.time() - t0,
+                  val_dice=float(out["val"]["mean_dice"]), test_dice=float(out["test"]["mean_dice"]))
     return natural_end
 
 

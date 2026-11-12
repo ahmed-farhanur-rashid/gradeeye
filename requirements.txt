@@ -7,7 +7,8 @@ scipy               # calibration optimisation
 numpy
 pandas
 tqdm
-pyyaml              # config loading
+rich              # terminal progress display (src/training/display.py)
+pyyaml            # config loading
 matplotlib          # figures for paper (reliability diagrams, confusion matrix, QWK plots)
 Pillow
 pytest              # test suite
