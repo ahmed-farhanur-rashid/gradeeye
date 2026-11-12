@@ -4,7 +4,7 @@
 # =============================================================================
 data_config: configs/data.yaml
 runs_root: runs
-archs: [convnext_tiny, deit3_small_patch16_384]   # convnext_small, maxvit_tiny_tf_384 stay available via --archs
+archs: [convnext_tiny, convnext_small, deit3_small_patch16_384, maxvit_tiny_tf_384]   # all four (2-arch limit from 2aa24c2 reversed 2026-11-13)
 folds: [eyepacs, aptos, messidor2, ddr]
 seeds: [42]                                       # training seeds (e.g. --seeds 42 43 44); split seed (1234) lives in data.yaml
 

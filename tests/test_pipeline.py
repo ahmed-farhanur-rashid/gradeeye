@@ -634,7 +634,7 @@ def test_lr_scaling_table_and_config_layering():
     # Config layering: train.yaml < archs/<arch>.yaml < smoke/pilot < --set overrides
     base = base_config(None)
     assert base["seeds"] == [42]
-    assert base["archs"] == ["convnext_tiny", "deit3_small_patch16_384"]
+    assert base["archs"] == ["convnext_tiny", "convnext_small", "deit3_small_patch16_384", "maxvit_tiny_tf_384"]
     assert base["pools"]["unbalanced"]["imbalance_fix"] == "none"
     assert base["class_weight"]["method"] == "inverse_sqrt"
     assert base["schedule"]["select_metric"] == "qwk"
