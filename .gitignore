@@ -89,6 +89,7 @@ saved/checkpoints/
 # Logs & Telemetry
 *.log
 /runs/
+reports/
 /archive/
 wandb/
 tensorboard/
