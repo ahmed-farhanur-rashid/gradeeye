@@ -1,0 +1,242 @@
+{
+  "_data": {
+    "balanced": {
+      "max_ratio": 1.0,
+      "method": "sampler"
+    },
+    "chunk": 1024,
+    "crop_thresh_ratio": 0.08,
+    "cross_dup_policy": "exclude_all",
+    "datasets": [
+      "eyepacs",
+      "aptos",
+      "messidor2",
+      "ddr"
+    ],
+    "ddr_group_from_filename": true,
+    "extra_datasets": [
+      "idrid",
+      "fgadr"
+    ],
+    "folds": [
+      "eyepacs",
+      "aptos",
+      "messidor2",
+      "ddr"
+    ],
+    "hash_only_datasets": [
+      "idrid_seg"
+    ],
+    "image_size": 384,
+    "messidor2_group": "date",
+    "out_root": "data/processed",
+    "phash": {
+      "chunk": 1024,
+      "device": "cpu",
+      "max_pairs": 5000000,
+      "report_thresholds": [
+        0,
+        2,
+        4,
+        8,
+        12,
+        16
+      ],
+      "threshold": 8
+    },
+    "png_compression": 3,
+    "raw_root": "data/raw",
+    "split_fractions": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "split_seed": 1234,
+    "square_mode": "pad",
+    "val_max_images": 4000,
+    "workers": 12,
+    "write_png": false
+  },
+  "arch": "maxvit_tiny_tf_384",
+  "archs": [
+    "convnext_tiny",
+    "convnext_small",
+    "deit3_small_patch16_384",
+    "maxvit_tiny_tf_384"
+  ],
+  "aug": {
+    "device": "gpu",
+    "enabled": true
+  },
+  "balanced": {
+    "max_ratio": 1.0,
+    "method": "sampler"
+  },
+  "batch": {
+    "eval_micro_batch": null,
+    "file": "batch_sizes.json",
+    "micro_batch": null
+  },
+  "class_weight": {
+    "beta": 0.999,
+    "method": "inverse_sqrt"
+  },
+  "data": {
+    "backend": "memmap",
+    "dataset_balanced_sampling": false,
+    "extra_grading_sets": [],
+    "mask_tag": "seg_v1",
+    "num_workers": 4,
+    "prefetch_factor": 4,
+    "preprocess_mode": "none",
+    "resolution_override": null
+  },
+  "data_config": "configs/data.yaml",
+  "eval": {
+    "tta_flip": false
+  },
+  "folds": [
+    "eyepacs",
+    "aptos",
+    "messidor2",
+    "ddr"
+  ],
+  "imbalance_fix": "none",
+  "lr_recipe": {
+    "backbone_lr": 1.22e-05,
+    "head_lr": 0.000122,
+    "reference_batch": 8
+  },
+  "mixup": {
+    "alpha": 0.2,
+    "enabled": false
+  },
+  "model": {
+    "dropout": 0.4,
+    "extra_chan_init": "zero",
+    "head_hidden_dim": 512,
+    "img_size": 384,
+    "pretrained": true
+  },
+  "optim": {
+    "effective_batch": 64,
+    "ema_decay": 0.999,
+    "grad_clip": 1.0,
+    "head_lr_phase1": 0.001,
+    "layerwise_lr_decay": {
+      "enabled": false,
+      "factor": 0.8
+    },
+    "weight_decay": 0.01
+  },
+  "pilot": {
+    "folds": [
+      "aptos"
+    ],
+    "min_phase2_steps": 100000,
+    "patience": 100000,
+    "phase1_steps": 300,
+    "phase2_max_steps": 4000,
+    "seeds": [
+      42
+    ]
+  },
+  "pools": {
+    "balanced": {
+      "imbalance_fix": "none"
+    },
+    "unbalanced": {
+      "imbalance_fix": "none"
+    }
+  },
+  "profile": {
+    "steps": 150,
+    "warmup_steps": 30
+  },
+  "run": {
+    "arch": "maxvit_tiny_tf_384",
+    "fold": "ddr",
+    "in_chans": 3,
+    "mask_names": [],
+    "pool": "unbalanced",
+    "seed": 43,
+    "stage": "unbalanced",
+    "variant": "3ch"
+  },
+  "runs_root": "runs",
+  "schedule": {
+    "eval_every": 250,
+    "log_every": 50,
+    "min_phase2_steps": 1500,
+    "patience": 26,
+    "phase1_steps": 300,
+    "phase1_warmup_steps": 30,
+    "phase2_max_steps": 6000,
+    "phase2_warmup_steps": 200,
+    "select_metric": "qwk",
+    "steps_by_fold": {
+      "aptos": {
+        "phase1_steps": 6440,
+        "phase2_max_steps": 38640
+      },
+      "ddr": {
+        "phase1_steps": 5885,
+        "phase2_max_steps": 35310
+      },
+      "eyepacs": {
+        "phase1_steps": 1125,
+        "phase2_max_steps": 6750
+      },
+      "messidor2": {
+        "phase1_steps": 6560,
+        "phase2_max_steps": 39360
+      }
+    }
+  },
+  "seeds": [
+    42
+  ],
+  "smoke": {
+    "n_eval": 48,
+    "n_train": 96,
+    "overrides": {
+      "batch": {
+        "micro_batch": 4
+      },
+      "data": {
+        "mask_tag": "seg_v1_smoke",
+        "num_workers": 0
+      },
+      "model": {
+        "pretrained": false
+      },
+      "optim": {
+        "effective_batch": 8
+      },
+      "schedule": {
+        "eval_every": 4,
+        "log_every": 2,
+        "min_phase2_steps": 100,
+        "patience": 100,
+        "phase1_steps": 4,
+        "phase1_warmup_steps": 1,
+        "phase2_max_steps": 8,
+        "phase2_warmup_steps": 2
+      },
+      "speed": {
+        "compile": false
+      }
+    }
+  },
+  "speed": {
+    "bf16": true,
+    "compile": true,
+    "compile_mode": "default",
+    "cudnn_benchmark": true,
+    "device": "auto",
+    "fused_adamw": true,
+    "pin_memory": true,
+    "save_last": false,
+    "tf32": true
+  }
+}
