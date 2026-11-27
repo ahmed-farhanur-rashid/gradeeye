@@ -1,0 +1,128 @@
+{
+  "batch": {
+    "accum": 2,
+    "effective": 64,
+    "eval_micro": 64,
+    "micro": 32,
+    "source": "batch_sizes.json"
+  },
+  "best": {
+    "per_source_qwk": {
+      "aptos": 0.9578361177406524,
+      "eyepacs": 0.8141632915903274,
+      "messidor2": 0.8793425476279417
+    },
+    "phase": 2,
+    "qwk": 0.8282363644067785,
+    "qwk_per_source_mean": 0.8837806523196404,
+    "score": 0.8282363644067785,
+    "select_metric": "qwk",
+    "step": 20000
+  },
+  "class_weight_method": null,
+  "class_weight_table": null,
+  "config_hash": "d395a4cd0e73a3ab",
+  "data_info": {},
+  "device": "cuda",
+  "env": {
+    "cuda": "13.0",
+    "cuda_available": true,
+    "cv2": "5.0.0",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpu_total_mem_gib": 15.47,
+    "numpy": "2.5.2",
+    "pandas": "3.0.6",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "scipy": "1.18.1",
+    "sklearn": "1.9.1",
+    "timm": "1.0.30",
+    "torch": "2.12.0+cu130",
+    "torchvision": "0.27.0+cu130",
+    "yaml": "6.0.3"
+  },
+  "finished_at": "2026-11-23T09:05:44",
+  "git": {
+    "commit": "1411a517a4a6f08a07d778bee8b55ba96b6ce833",
+    "dirty": false
+  },
+  "imbalance_fix": "none",
+  "lrs": {
+    "backbone_lr": 3.4506810921903525e-05,
+    "head_lr": 0.0003450681092190352,
+    "old_backbone_lr": 1.22e-05,
+    "old_head_lr": 0.000122,
+    "reference_batch": 8.0,
+    "scale": 2.8284271247461903
+  },
+  "manifest_sha256": {
+    "id_test": "d00ee0e4e4ea7017f3d4c425543c64b394cb14887f6b162fdd7b42214444427c",
+    "ood_test": "4fc05693cdda50ead0faaa0955d1725b8f4508c7c964398c31cdfd53fa6aa301",
+    "train": "45e406e7e95cb411af707c9d7ad44af0a3c3be47f32ab7b9e49ea51814860991",
+    "val": "a2ee436537edd1f26c4425118eefd34040b88ff34bc8dc6601acbbcbc770dc12"
+  },
+  "n_id_test": 9412,
+  "n_ood_test": 12522,
+  "n_steps": 26500,
+  "n_train": 75286,
+  "n_val": 4000,
+  "natural_end": "early_stop",
+  "peak_gpu_mem_gib": 11.117307662963867,
+  "pool": "unbalanced",
+  "run": {
+    "arch": "maxvit_tiny_tf_384",
+    "fold": "ddr",
+    "in_chans": 4,
+    "mask_names": [
+      "union"
+    ],
+    "pool": "unbalanced",
+    "seed": 44,
+    "stage": "4ch_unbalanced",
+    "variant": "4ch"
+  },
+  "sampler": "permutation",
+  "schedule": {
+    "eval_every": 250,
+    "log_every": 50,
+    "min_phase2_steps": 1500,
+    "patience": 26,
+    "phase1_steps": 5885,
+    "phase1_warmup_steps": 30,
+    "phase2_max_steps": 35310,
+    "phase2_warmup_steps": 200,
+    "select_metric": "qwk",
+    "steps_by_fold": {
+      "aptos": {
+        "phase1_steps": 6440,
+        "phase2_max_steps": 38640
+      },
+      "ddr": {
+        "phase1_steps": 5885,
+        "phase2_max_steps": 35310
+      },
+      "eyepacs": {
+        "phase1_steps": 1125,
+        "phase2_max_steps": 6750
+      },
+      "messidor2": {
+        "phase1_steps": 6560,
+        "phase2_max_steps": 39360
+      }
+    }
+  },
+  "seed": 44,
+  "select_metric": "qwk",
+  "split_seed": 1234,
+  "started_at": "2026-11-23T06:09:51",
+  "status": "finished",
+  "train_class_counts": [
+    54531,
+    5477,
+    11598,
+    1885,
+    1795
+  ],
+  "w_pos_over_w_neg": null,
+  "wall_sec": 10553.697312831879
+}

@@ -1,0 +1,128 @@
+{
+  "batch": {
+    "accum": 1,
+    "effective": 64,
+    "eval_micro": 128,
+    "micro": 64,
+    "source": "batch_sizes.json"
+  },
+  "best": {
+    "per_source_qwk": {
+      "ddr": 0.8989801189531893,
+      "eyepacs": 0.7901099836862013,
+      "messidor2": 0.7003247711839387
+    },
+    "phase": 2,
+    "qwk": 0.8169019173062999,
+    "qwk_per_source_mean": 0.7964716246077764,
+    "score": 0.8169019173062999,
+    "select_metric": "qwk",
+    "step": 29500
+  },
+  "class_weight_method": null,
+  "class_weight_table": null,
+  "config_hash": "60ee88c8c02caac4",
+  "data_info": {},
+  "device": "cuda",
+  "env": {
+    "cuda": "13.0",
+    "cuda_available": true,
+    "cv2": "5.0.0",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpu_total_mem_gib": 15.47,
+    "numpy": "2.5.2",
+    "pandas": "3.0.6",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "scipy": "1.18.1",
+    "sklearn": "1.9.1",
+    "timm": "1.0.30",
+    "torch": "2.12.0+cu130",
+    "torchvision": "0.27.0+cu130",
+    "yaml": "6.0.3"
+  },
+  "finished_at": "2026-11-21T14:03:41",
+  "git": {
+    "commit": "1411a517a4a6f08a07d778bee8b55ba96b6ce833",
+    "dirty": false
+  },
+  "imbalance_fix": "none",
+  "lrs": {
+    "backbone_lr": 1e-05,
+    "head_lr": 0.0001,
+    "old_backbone_lr": 5e-06,
+    "old_head_lr": 5e-05,
+    "reference_batch": 16.0,
+    "scale": 2.0
+  },
+  "manifest_sha256": {
+    "id_test": "c1dbf2ecd02c2002b04a3213fca310bceb3ee9f10903b8545212a8149fd049d3",
+    "ood_test": "58364103ff3c4024b161aa1a6db0df6dd7a3967a9e75d6bdac7cf57e0a4bcc03",
+    "train": "06d77e4619798e2871957182c4dd84d0ad9954d3764abf3e6f8ef516a3d643e0",
+    "val": "6b04f62715f169af6b6810b7a17b3c8d897cd0fa791818253d2748ad0a1c2a03"
+  },
+  "n_id_test": 10299,
+  "n_ood_test": 3662,
+  "n_steps": 36000,
+  "n_train": 82372,
+  "n_val": 4001,
+  "natural_end": "early_stop",
+  "peak_gpu_mem_gib": 10.537687301635742,
+  "pool": "unbalanced",
+  "run": {
+    "arch": "deit3_small_patch16_384",
+    "fold": "aptos",
+    "in_chans": 4,
+    "mask_names": [
+      "union"
+    ],
+    "pool": "unbalanced",
+    "seed": 42,
+    "stage": "4ch_unbalanced",
+    "variant": "4ch"
+  },
+  "sampler": "permutation",
+  "schedule": {
+    "eval_every": 250,
+    "log_every": 50,
+    "min_phase2_steps": 1500,
+    "patience": 26,
+    "phase1_steps": 6440,
+    "phase1_warmup_steps": 30,
+    "phase2_max_steps": 38640,
+    "phase2_warmup_steps": 200,
+    "select_metric": "qwk",
+    "steps_by_fold": {
+      "aptos": {
+        "phase1_steps": 6440,
+        "phase2_max_steps": 38640
+      },
+      "ddr": {
+        "phase1_steps": 5885,
+        "phase2_max_steps": 35310
+      },
+      "eyepacs": {
+        "phase1_steps": 1125,
+        "phase2_max_steps": 6750
+      },
+      "messidor2": {
+        "phase1_steps": 6560,
+        "phase2_max_steps": 39360
+      }
+    }
+  },
+  "seed": 42,
+  "select_metric": "qwk",
+  "split_seed": 1234,
+  "started_at": "2026-11-21T12:49:21",
+  "status": "finished",
+  "train_class_counts": [
+    58099,
+    5685,
+    14380,
+    1918,
+    2290
+  ],
+  "w_pos_over_w_neg": null,
+  "wall_sec": 4461.319507360458
+}

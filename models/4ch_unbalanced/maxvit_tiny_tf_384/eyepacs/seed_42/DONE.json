@@ -1,0 +1,40 @@
+{
+  "complete": true,
+  "config_hash": "bdacafc7d0f5d6f9",
+  "files": {
+    "best.pt": {
+      "sha256": "ef054471b89ad40bbfd2eebfa25063cf990c496e97d147163fe5705bd32ba43a",
+      "size": 123315289
+    },
+    "config.json": {
+      "sha256": "769128f8044370902b55d93a0f0d5ddece66cc5e86cbb462cb3df5de346d9927",
+      "size": 4631
+    },
+    "id_test_logits.npz": {
+      "sha256": "6ca70852fa2ca3e51980253e7abf29f91c3dfd8f5eeeaf44daa0ac4a36edcfee",
+      "size": 439972
+    },
+    "meta.json": {
+      "sha256": "35009b1cd36e7714f97bfeb758e24c70caff7303e222b83fe5c61070b1048256",
+      "size": 3137
+    },
+    "metrics.json": {
+      "sha256": "502127dfe72807238d4707b2dfbe2cab20bb6d1eb1d3869d31e99310cda12495",
+      "size": 5577
+    },
+    "ood_test_logits.npz": {
+      "sha256": "d688d07f5e1e9d62b92e382162eaf29676a9ad545ed0f553b4eb99d4d6c12849",
+      "size": 16677480
+    },
+    "train_log.csv": {
+      "sha256": "846452130033d354d2baac9930767e4fe15a8ecc6d1c75de41560a50e5e7e68a",
+      "size": 27309
+    },
+    "val_logits.npz": {
+      "sha256": "6aba7777e59da614f614c5ba178bdac98a789aeb813a9c9dd3371d3795ba5aa1",
+      "size": 438996
+    }
+  },
+  "finished_at": "2026-11-22T01:08:51",
+  "natural_end": "max_steps"
+}
