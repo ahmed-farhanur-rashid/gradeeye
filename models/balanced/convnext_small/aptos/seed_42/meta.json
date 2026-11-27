@@ -1,0 +1,182 @@
+{
+  "batch": {
+    "accum": 2,
+    "effective": 64,
+    "eval_micro": 64,
+    "micro": 32,
+    "source": "batch_sizes.json"
+  },
+  "best": {
+    "per_source_qwk": {
+      "ddr": 0.882635916663719,
+      "eyepacs": 0.7897771853170815,
+      "messidor2": 0.7941577941577942
+    },
+    "phase": 2,
+    "qwk": 0.8132042466089685,
+    "qwk_per_source_mean": 0.8221902987128648,
+    "score": 0.8132042466089685,
+    "select_metric": "qwk",
+    "step": 13000
+  },
+  "class_weight_method": null,
+  "class_weight_table": null,
+  "config_hash": "ec2e8ae0617cc157",
+  "data_info": {
+    "balanced_meta": {
+      "draw_ratio_max_over_min": 1.0,
+      "effective_class_counts": [
+        16474.4,
+        16474.4,
+        16474.4,
+        16474.4,
+        16474.4
+      ],
+      "expected_draws_per_epoch": [
+        16474.4,
+        16474.4,
+        16474.4,
+        16474.4,
+        16474.4
+      ],
+      "fold": "aptos",
+      "max_ratio": 1.0,
+      "method": "sampler",
+      "n_train": 82372,
+      "natural_class_counts": [
+        58099,
+        5685,
+        14380,
+        1918,
+        2290
+      ],
+      "natural_counts": [
+        58099,
+        5685,
+        14380,
+        1918,
+        2290
+      ],
+      "num_samples": 82372,
+      "oversampling_factor_per_class": [
+        0.28355737620268856,
+        2.8978715919085314,
+        1.1456467315716274,
+        8.589363920750783,
+        7.19406113537118
+      ],
+      "seed": 1234,
+      "target_effective_counts": [
+        1918.0,
+        1918.0,
+        1918.0,
+        1918.0,
+        1918.0
+      ],
+      "train_csv": "data/processed/folds/aptos/train.csv",
+      "train_csv_sha256": "06d77e4619798e2871957182c4dd84d0ad9954d3764abf3e6f8ef516a3d643e0",
+      "weights_file": "weights.npy",
+      "weights_sha256": "fc0a07d20dcc01e71b4e8b72797f04d33aa441f8ac5b4f89c435ec7f0768fa67"
+    }
+  },
+  "device": "cuda",
+  "env": {
+    "cuda": "13.0",
+    "cuda_available": true,
+    "cv2": "5.0.0",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpu_total_mem_gib": 15.47,
+    "numpy": "2.5.2",
+    "pandas": "3.0.6",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "scipy": "1.18.1",
+    "sklearn": "1.9.1",
+    "timm": "1.0.30",
+    "torch": "2.12.0+cu130",
+    "torchvision": "0.27.0+cu130",
+    "yaml": "6.0.3"
+  },
+  "finished_at": "2026-11-17T00:16:07",
+  "git": {
+    "commit": "62958ac13f75056f1ca4dd412d159a20ae8088f9",
+    "dirty": false
+  },
+  "imbalance_fix": "none",
+  "lrs": {
+    "backbone_lr": 1.9922516574636514e-05,
+    "head_lr": 0.00019922516574636515,
+    "old_backbone_lr": 1.22e-05,
+    "old_head_lr": 0.000122,
+    "reference_batch": 24.0,
+    "scale": 1.632993161855452
+  },
+  "manifest_sha256": {
+    "id_test": "c1dbf2ecd02c2002b04a3213fca310bceb3ee9f10903b8545212a8149fd049d3",
+    "ood_test": "58364103ff3c4024b161aa1a6db0df6dd7a3967a9e75d6bdac7cf57e0a4bcc03",
+    "train": "06d77e4619798e2871957182c4dd84d0ad9954d3764abf3e6f8ef516a3d643e0",
+    "val": "6b04f62715f169af6b6810b7a17b3c8d897cd0fa791818253d2748ad0a1c2a03"
+  },
+  "n_id_test": 10299,
+  "n_ood_test": 3662,
+  "n_steps": 19500,
+  "n_train": 82372,
+  "n_val": 4001,
+  "natural_end": "early_stop",
+  "peak_gpu_mem_gib": 10.4883451461792,
+  "pool": "balanced",
+  "run": {
+    "arch": "convnext_small",
+    "fold": "aptos",
+    "in_chans": 3,
+    "mask_names": [],
+    "pool": "balanced",
+    "seed": 42,
+    "stage": "balanced",
+    "variant": "3ch"
+  },
+  "sampler": "weighted_with_replacement",
+  "schedule": {
+    "eval_every": 250,
+    "log_every": 50,
+    "min_phase2_steps": 1500,
+    "patience": 26,
+    "phase1_steps": 6440,
+    "phase1_warmup_steps": 30,
+    "phase2_max_steps": 38640,
+    "phase2_warmup_steps": 200,
+    "select_metric": "qwk",
+    "steps_by_fold": {
+      "aptos": {
+        "phase1_steps": 6440,
+        "phase2_max_steps": 38640
+      },
+      "ddr": {
+        "phase1_steps": 5885,
+        "phase2_max_steps": 35310
+      },
+      "eyepacs": {
+        "phase1_steps": 1125,
+        "phase2_max_steps": 6750
+      },
+      "messidor2": {
+        "phase1_steps": 6560,
+        "phase2_max_steps": 39360
+      }
+    }
+  },
+  "seed": 42,
+  "select_metric": "qwk",
+  "split_seed": 1234,
+  "started_at": "2026-11-16T23:09:24",
+  "status": "finished",
+  "train_class_counts": [
+    58099,
+    5685,
+    14380,
+    1918,
+    2290
+  ],
+  "w_pos_over_w_neg": null,
+  "wall_sec": 4005.3246550559998
+}
