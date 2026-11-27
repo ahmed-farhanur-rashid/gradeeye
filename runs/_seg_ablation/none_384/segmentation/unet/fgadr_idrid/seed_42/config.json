@@ -1,0 +1,114 @@
+{
+  "_data": {
+    "balanced": {
+      "max_ratio": 1.0,
+      "method": "sampler"
+    },
+    "chunk": 1024,
+    "crop_thresh_ratio": 0.08,
+    "cross_dup_policy": "exclude_all",
+    "datasets": [
+      "eyepacs",
+      "aptos",
+      "messidor2",
+      "ddr"
+    ],
+    "ddr_group_from_filename": true,
+    "extra_datasets": [
+      "idrid",
+      "fgadr"
+    ],
+    "folds": [
+      "eyepacs",
+      "aptos",
+      "messidor2",
+      "ddr"
+    ],
+    "hash_only_datasets": [
+      "idrid_seg"
+    ],
+    "image_size": 384,
+    "messidor2_group": "date",
+    "out_root": "data/processed",
+    "phash": {
+      "chunk": 1024,
+      "device": "cpu",
+      "max_pairs": 5000000,
+      "report_thresholds": [
+        0,
+        2,
+        4,
+        8,
+        12,
+        16
+      ],
+      "threshold": 8
+    },
+    "png_compression": 3,
+    "raw_root": "data/raw",
+    "split_fractions": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "split_seed": 1234,
+    "square_mode": "pad",
+    "val_max_images": 4000,
+    "workers": 12,
+    "write_png": false
+  },
+  "data_config": "configs/data.yaml",
+  "pool": {
+    "batch_size": 32,
+    "chunk": 2048,
+    "datasets": null,
+    "mask_cache_size": 384,
+    "tag": "seg_v1"
+  },
+  "run": {
+    "seed": 42
+  },
+  "runs_root": "runs/_seg_ablation/none_384",
+  "seeds": [
+    42
+  ],
+  "seg": {
+    "aug": {},
+    "batch_level_dice": false,
+    "batch_size": 12,
+    "cosine_per_step": true,
+    "datasets": [
+      "fgadr",
+      "idrid"
+    ],
+    "ema": true,
+    "ema_decay": 0.999,
+    "encoder": "efficientnet_b4",
+    "fgadr_fractions": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "idrid_val_frac": 0.15,
+    "infer_size": null,
+    "input_enhance": "none",
+    "lr": 0.0001,
+    "max_epochs": 100,
+    "min_epochs": 20,
+    "no_wd_norm_bias": true,
+    "patience": 15,
+    "pos_weight_cap": 1000.0,
+    "pretrained": true,
+    "split_seed": 1234,
+    "train_size": 384,
+    "warmup_epochs": 2,
+    "weight_decay": 0.0001
+  },
+  "smoke": {
+    "max_epochs": 2,
+    "n_eval": 8,
+    "n_train": 24,
+    "pool_limit": 64
+  },
+  "stage": "segmentation"
+}

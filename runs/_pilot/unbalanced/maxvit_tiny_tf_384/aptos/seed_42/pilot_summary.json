@@ -1,0 +1,24 @@
+{
+  "arch": "maxvit_tiny_tf_384",
+  "best": {
+    "per_source_qwk": {
+      "ddr": 0.9275338110431949,
+      "eyepacs": 0.8277616633922796,
+      "messidor2": 0.8786293486790479
+    },
+    "phase": 2,
+    "qwk": 0.853024932034949,
+    "qwk_per_source_mean": 0.8779749410381741,
+    "score": 0.853024932034949,
+    "select_metric": "qwk",
+    "step": 20000
+  },
+  "fold": "aptos",
+  "hint": "best step close to the end -> phase2_max_steps too short; best step early and QWK flat/falling after it -> set phase2_max_steps ~ 1.5x the best step and patience >= 3 eval intervals. Decide per backbone; do NOT tune on id_test/ood_test.",
+  "last_val_qwk": 0.8372533814814364,
+  "n_steps": 45080,
+  "n_val_evals": 182,
+  "seed": 42,
+  "steps_since_best_at_end": 25080,
+  "touched_test_sets": false
+}

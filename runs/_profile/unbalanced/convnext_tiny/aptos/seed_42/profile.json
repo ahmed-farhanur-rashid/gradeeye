@@ -1,0 +1,14 @@
+{
+  "accum": 1,
+  "data_wait_frac": 0.0002500028716564632,
+  "data_wait_sec": 0.006142511995676614,
+  "gpu_mem_max_mib": 11421.0,
+  "gpu_util_mean_pct": 100.0,
+  "gpu_util_min_pct": 100.0,
+  "images_per_sec": 390.7241157349465,
+  "micro_batch": 64,
+  "n_samples": 48,
+  "verdict": "NOT data-bound: data wait 0.0% of wall time, mean GPU util 100.0.",
+  "wall_sec": 24.569765758999893,
+  "workers": 4
+}

@@ -1,0 +1,27 @@
+{
+  "complete": true,
+  "files": {
+    "best.pt": {
+      "sha256": "554771f173048f8e5a8645ebd1896d3af84714f8ac95bf96707d556bdfd36d05",
+      "size": 78431427
+    },
+    "config.json": {
+      "sha256": "49ee39887100a2f026fda1df6e59959c5294781253ab38370d313ce3fa4e33bc",
+      "size": 2110
+    },
+    "meta.json": {
+      "sha256": "80ee7a227e8464d4e0cea20284a332d16c02369dd50fe3e6a052a7647042dccb",
+      "size": 1984
+    },
+    "metrics.json": {
+      "sha256": "a0839920ebfc31e23889bfcc6206298bdf42a44ee5bf7e0907372c6847bbacda",
+      "size": 5313
+    },
+    "train_log.csv": {
+      "sha256": "d43859855a5a06bfaece198c2325ff7b03b5101702925420e86c6e86ac388d87",
+      "size": 25589
+    }
+  },
+  "finished_at": "2026-11-19T18:33:11",
+  "natural_end": "early_stop"
+}

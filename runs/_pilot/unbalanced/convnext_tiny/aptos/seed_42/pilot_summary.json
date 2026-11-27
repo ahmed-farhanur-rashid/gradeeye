@@ -1,0 +1,24 @@
+{
+  "arch": "convnext_tiny",
+  "best": {
+    "per_source_qwk": {
+      "ddr": 0.916937295968118,
+      "eyepacs": 0.8329737024385233,
+      "messidor2": 0.876890421862563
+    },
+    "phase": 2,
+    "qwk": 0.8546662211039234,
+    "qwk_per_source_mean": 0.8756004734230681,
+    "score": 0.8546662211039234,
+    "select_metric": "qwk",
+    "step": 29750
+  },
+  "fold": "aptos",
+  "hint": "best step close to the end -> phase2_max_steps too short; best step early and QWK flat/falling after it -> set phase2_max_steps ~ 1.5x the best step and patience >= 3 eval intervals. Decide per backbone; do NOT tune on id_test/ood_test.",
+  "last_val_qwk": 0.8425180376358945,
+  "n_steps": 45080,
+  "n_val_evals": 182,
+  "seed": 42,
+  "steps_since_best_at_end": 15330,
+  "touched_test_sets": false
+}
