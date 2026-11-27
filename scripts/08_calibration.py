@@ -26,7 +26,7 @@ have near-zero positive probability. Every threshold entry therefore reports ``p
   * 95% bootstrap CIs (by patient cluster when patient_id is available, or by image).
 Both ``unbalanced`` and ``balanced`` pools are processed identically.
 
-Outputs (reports/calibration/):
+Outputs (results/calibration/):
   <stage>/<arch>/<fold>/seed_<s>.json   calibrators, per-split/method metrics, reliability bins, decoded metrics, CIs
   calibration_summary.csv               one row per (run, split, method) with prevalence next to every threshold metric
 
@@ -158,7 +158,7 @@ def flatten(res: dict) -> list[dict]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs-root", default="runs")
-    ap.add_argument("--out", default="reports/calibration")
+    ap.add_argument("--out", default="results/calibration")
     ap.add_argument("--stages", nargs="+", default=None)
     ap.add_argument("--archs", nargs="+", default=None)
     ap.add_argument("--folds", nargs="+", default=None)

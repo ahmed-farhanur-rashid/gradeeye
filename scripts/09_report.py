@@ -11,13 +11,13 @@ Rules enforced by this script:
      mean over a partial subset.
   4. Never touches the GPU.
 
-Outputs under reports/paper/ (configurable via --out):
+Outputs under results/paper/ (tables; --out) and docs/figures/ (figures; --fig-dir):
   completeness_table.{csv,tex}   run counts per (stage, arch, fold) + incomplete folders found
   lodo_results.{csv,tex}         per-fold and 4-fold LODO summary (QWK, accuracy, macro-F1, referable-DR AUROC,
                                  id_test vs ood_test gap, 95% bootstrap CIs, n_seeds, n_folds)
   calibration_table.{csv,tex}    conditional & cumulative ECE, adaptive ECE, Brier, NLL, Brier skill score,
                                  and threshold prevalence next to every number
-  figures/
+  <fig-dir>/
     reliability_<stage>_<arch>_<fold>_seed<seed>.png   2x4 conditional & cumulative reliability diagrams
     qwk_by_fold_<stage>.png                            per-fold QWK with 95% bootstrap CIs
     confusion_<stage>_<arch>_<fold>_seed<seed>.png     5x5 ICDR confusion matrices (id_test & ood_test)
@@ -397,8 +397,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_common_args(ap)
     ap.add_argument("--runs-root", default="runs")
-    ap.add_argument("--cal-dir", default="reports/calibration")
-    ap.add_argument("--out", default="reports/paper")
+    ap.add_argument("--cal-dir", default="results/calibration")
+    ap.add_argument("--out", default="results/paper")
+    ap.add_argument("--fig-dir", default="docs/figures")
     ap.add_argument("--stages", nargs="+", default=None)
     ap.add_argument("--archs", nargs="+", default=None)
     ap.add_argument("--folds", nargs="+", default=None)
@@ -457,9 +458,10 @@ def main(argv=None) -> int:
     )
 
     figs = []
+    fig_dir = Path(args.fig_dir)
     if not args.no_figures:
-        figs = plot_figures(runs, cal_cache, lodo_df, out / "figures")
-    print(f"[report] wrote tables to {out}/ and {len(figs)} figures to {out / 'figures'}/")
+        figs = plot_figures(runs, cal_cache, lodo_df, fig_dir)
+    print(f"[report] wrote tables to {out}/ and {len(figs)} figures to {fig_dir}/")
     return 0
 
 

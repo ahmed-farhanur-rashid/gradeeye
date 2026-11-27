@@ -2,7 +2,7 @@
 """07_evaluate.py - metrics from SAVED logits (no GPU unless --tta flip), seed ensembles reported separately.
 
 Reads every COMPLETE run (valid DONE.json, hashes re-verified unless --no-verify) under
-runs/<stage>/<arch>/<fold>/seed_<s>/ and writes under reports/eval/:
+runs/<stage>/<arch>/<fold>/seed_<s>/ and writes under results/eval/:
   single_model_metrics.csv   one row per (stage, arch, fold, seed, split, tta):
                              QWK, accuracy, macro-F1, per-class recall/F1/precision,
                              AUROC for referable DR (y >= 2, i.e. y > 1) and per threshold (auroc_gt_0..3),
@@ -115,7 +115,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_common_args(ap)
     ap.add_argument("--runs-root", default="runs")
-    ap.add_argument("--out", default="reports/eval")
+    ap.add_argument("--out", default="results/eval")
     ap.add_argument("--stages", nargs="+", default=None)
     ap.add_argument("--archs", nargs="+", default=None)
     ap.add_argument("--folds", nargs="+", default=None)

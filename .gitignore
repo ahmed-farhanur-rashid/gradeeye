@@ -65,11 +65,11 @@ pip-delete-this-directory.txt
 *.db
 *.sqlite
 *.sqlite3
-*.npz
 *.npy
 *.pkl
 *.feather
 *.arrow
+*.lock
 
 # Models & Checkpoints
 saved/checkpoints/
@@ -88,7 +88,9 @@ saved/checkpoints/
 
 # Logs & Telemetry
 *.log
-/runs/
+runs/_discarded/
+runs/_logs/
+runs_bak/
 reports/
 /archive/
 wandb/
