@@ -1,0 +1,97 @@
+{
+  "batch_level_dice": false,
+  "best": {
+    "dice": 0.2178248230893623,
+    "epoch": 75,
+    "per_head": {
+      "EX": {
+        "dice": 0.2660596799788051,
+        "iou": 0.17086035231645194,
+        "n_eval": 191
+      },
+      "HE": {
+        "dice": 0.25783291256240526,
+        "iou": 0.1632874967696155,
+        "n_eval": 191
+      },
+      "MA": {
+        "dice": 0.07793786944194162,
+        "iou": 0.04311757474906086,
+        "n_eval": 193
+      },
+      "SE": {
+        "dice": 0.0939389584837733,
+        "iou": 0.05760540720578786,
+        "n_eval": 185
+      },
+      "UNION": {
+        "dice": 0.39335469497988623,
+        "iou": 0.26116567229231197,
+        "n_eval": 192
+      }
+    }
+  },
+  "cosine_per_step": true,
+  "datasets": [
+    "fgadr",
+    "idrid"
+  ],
+  "ema": true,
+  "ema_decay": 0.999,
+  "env": {
+    "cuda": "13.0",
+    "cuda_available": true,
+    "cv2": "5.0.0",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpu_total_mem_gib": 15.47,
+    "numpy": "2.5.2",
+    "pandas": "3.0.6",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "scipy": "1.18.1",
+    "sklearn": "1.9.1",
+    "timm": "1.0.30",
+    "torch": "2.12.0+cu130",
+    "torchvision": "0.27.0+cu130",
+    "yaml": "6.0.3"
+  },
+  "git": {
+    "commit": "1411a517a4a6f08a07d778bee8b55ba96b6ce833",
+    "dirty": false
+  },
+  "infer_size": 512,
+  "input_enhance": "none",
+  "n": {
+    "test": 211,
+    "train": 1519,
+    "val": 193
+  },
+  "no_wd_norm_bias": true,
+  "pos_weight": [
+    290.48260498046875,
+    77.06575775146484,
+    115.33260345458984,
+    560.5103149414062,
+    36.75648880004883
+  ],
+  "pos_weight_cap": 1000.0,
+  "seed": 42,
+  "sources": {
+    "test": {
+      "fgadr": 184,
+      "idrid": 27
+    },
+    "train": {
+      "fgadr": 1473,
+      "idrid": 46
+    },
+    "val": {
+      "fgadr": 185,
+      "idrid": 8
+    }
+  },
+  "split_seed": 1234,
+  "status": "finished",
+  "train_size": 512,
+  "wall_sec": 2161.8988869190216
+}
