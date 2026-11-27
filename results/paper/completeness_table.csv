@@ -1,0 +1,17 @@
+stage,variant,pool,arch,eyepacs_seeds,aptos_seeds,messidor2_seeds,ddr_seeds,n_runs_present,n_expected,n_incomplete_excluded,status
+4ch_unbalanced,4ch,unbalanced,convnext_small,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+4ch_unbalanced,4ch,unbalanced,convnext_tiny,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+4ch_unbalanced,4ch,unbalanced,deit3_small_patch16_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+4ch_unbalanced,4ch,unbalanced,maxvit_tiny_tf_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+7ch_unbalanced,7ch,unbalanced,convnext_small,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+7ch_unbalanced,7ch,unbalanced,convnext_tiny,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+7ch_unbalanced,7ch,unbalanced,deit3_small_patch16_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+7ch_unbalanced,7ch,unbalanced,maxvit_tiny_tf_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+balanced,3ch,balanced,convnext_small,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+balanced,3ch,balanced,convnext_tiny,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+balanced,3ch,balanced,deit3_small_patch16_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+balanced,3ch,balanced,maxvit_tiny_tf_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+unbalanced,3ch,unbalanced,convnext_small,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+unbalanced,3ch,unbalanced,convnext_tiny,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+unbalanced,3ch,unbalanced,deit3_small_patch16_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
+unbalanced,3ch,unbalanced,maxvit_tiny_tf_384,"3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)","3/1 (42,43,44)",12,4,0,COMPLETE
