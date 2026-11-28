@@ -1,152 +1,242 @@
-# GradeEye — Leave-One-Dataset-Out Diabetic Retinopathy Grading & CORN Calibration
+# GradeEye
 
-Clean, reproducible, step-based diabetic retinopathy (DR) grading and probability calibration pipeline across four public fundus datasets (`eyepacs`, `aptos`, `messidor2`, `ddr`), with optional multi-task lesion segmentation (`FGADR` + `IDRiD`) for 4-channel and 7-channel inputs.
+**Per-Threshold Calibration of Ordinal Diabetic Retinopathy Grading Under Dataset Shift**
 
-See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for the complete thesis-grade methods specification, mathematical definitions, pre-registered decision rules, and limitations.
+A retinal image may be assigned the correct severity grade even when the estimated probability of disease is too high or too low. In GradeEye, the following question was examined: when an ordinal grader is transferred to a different fundus dataset, how well are its probability estimates calibrated, and how much is gained by fitting a separate correction at each severity boundary?
 
----
+## Study design
 
-## 1. Environment & Quick Checks
+Diabetic retinopathy (DR) was graded on a five-point scale from no DR (0) to proliferative DR (4). Four datasets comprising **106,630 graded images** were evaluated by leave-one-dataset-out validation. In each fold, one complete dataset was reserved for external testing. The remaining three were divided into training, validation, and in-domain test partitions. Model checkpoints were selected by quadratic weighted kappa (QWK) on source validation images. Calibration parameters were fitted on validation logits from the selected checkpoint and held fixed for both test sets.
 
-Use the project Python 3.12 virtual environment (`../.venv/bin/python`):
+Four severity boundaries were modeled by conditional ordinal regression (CORN). At each boundary, two probabilities were evaluated. For example, the second head was assessed for its estimate of at least moderate DR **among images with some DR**. For assessment of **referable DR among all images**, that conditional probability was multiplied by the probability of any DR. Through this distinction, errors in an individual head and errors in the resulting screening probability could both be examined.
 
-```bash
-# Compile check across all modules, scripts, and tools
-../.venv/bin/python -m compileall -q src scripts tools
+Four calibration treatments were compared on identical predictions from each grader.
 
-# Fast CPU unit test suite (no slow subprocess tests, no GPU)
-../.venv/bin/pytest -m "not slow and not gpu"
+| Treatment | Adjustment fitted on source validation data |
+|---|---|
+| Raw | Original logits were retained. |
+| Global temperature | One temperature was fitted per grader and shared across its four heads. |
+| Per-threshold temperature | A separate temperature was fitted for each head. |
+| Per-threshold bias | A separate additive log-odds offset was fitted for each head. |
 
-# Full test suite (includes subprocess SIGINT & end-to-end report tests)
-../.venv/bin/pytest
-```
+The comparison was repeated across four backbones (ConvNeXt-Tiny, ConvNeXt-Small, DeiT-III-Small, and MaxViT-Tiny), four grading conditions, four held-out datasets, and three seeds. In total, **192 graders** were evaluated. The four grading conditions are described in the training sequence below. The calibration objectives, inclusion rules, metric definitions, and aggregation procedure are given in the [methodology](docs/METHODOLOGY.md).
 
----
+## Main findings
 
-## 2. Phase A — Archive & Clean Legacy Files (`--dry-run` Default)
+Mean scores for referable DR on the held-out datasets are reported below. Equal weight was given to each grader. Lower values are favorable for all three metrics.
 
-Nothing is ever deleted directly. Old artifacts, docs, scripts, and retired code are moved into `archive/pre_reset_2026-11/` via [tools/archive_and_clean.sh](tools/archive_and_clean.sh):
+| Calibration method | Brier score | Negative log-likelihood | Expected calibration error |
+|---|---:|---:|---:|
+| Raw predictions | 0.09287 | 0.35701 | 0.09333 |
+| Global temperature | **0.08734** | 0.30973 | 0.09204 |
+| Per-threshold temperature | 0.08762 | **0.30780** | **0.08946** |
+| Per-threshold bias | 0.09093 | 0.34745 | 0.09198 |
 
-```bash
-# 1. Inspect what would be moved/archived (default: dry-run, changes nothing)
-bash tools/archive_and_clean.sh --dry-run
+Lower held-out Brier scores and negative log-likelihoods were obtained with both temperature methods than with raw predictions. The lowest mean Brier score was obtained with global scaling, whereas the lowest mean negative log-likelihood and expected calibration error were obtained with per-threshold scaling. The ordering varied across datasets and severity boundaries: on APTOS and DDR, lower Brier scores were obtained with per-threshold scaling at all four boundaries. On EyePACS, lower scores were obtained with global scaling at the first two boundaries and with per-threshold scaling at the last two. These are descriptive paired comparisons across graders evaluated on the same target images. [Transfer figure](docs/figures/calibration_transfer_brier.png)
 
-# 2. (Optional) Tag the pre-reset commit before applying
-git tag -a pre-reset-2026-11 -m "state before the 2026-11 pipeline reset"
+## Experimental workflow
 
-# 3. Apply the archival and cleanup
-bash tools/archive_and_clean.sh --apply
-```
+The complete sequence is given below, from the original dataset releases through training, calibration, and figure generation. All commands are intended to be executed **in order, in one Bash session, from the repository root**. A fresh working copy with empty training and cache directories is assumed. Fresh checkpoints are written under `runs/`, and new analysis outputs are written under `results/local-run/`. The distributed study outputs are indexed at the end of this README.
 
----
+### 1. Environment and hardware
 
-## 3. Phase B — Data Preprocessing, Pre-Decoded Cache, Splits & Balancing
-
-All settings live in [configs/data.yaml](configs/data.yaml) and can be overridden on the command line via `--set key=value`.
-
-- **Neutral preprocessing (`00_preprocess.py`):** Border-crop the retinal disc, pad to square (`square_mode: pad`), and resize to `384x384`. Ben Graham subtraction and CLAHE are **not** baked into the saved pixels; they are online flags (`data.preprocess_mode: none | ben_graham | clahe | ben_graham_clahe`).
-- **Pre-decoded cache (`write_png: false` default):** Decodes images once into per-dataset `N x H x W x 3` `uint8` `.npy` memmap arrays (`data/processed/cache/<ds>_rgb.npy`) plus 256-bit DCT perceptual hashes (`<ds>_phash.npy`). Prints the estimated cache size and free disk space and requires `--yes` before writing.
-- **Splits & LODO folds:** Pools each dataset's official splits and splits **once** `80/10/10` (`split_seed: 1234`, grouped by patient/exam + within-dataset pHash duplicates, stratified by ICDR grade). Cross-dataset pHash duplicates are excluded according to `cross_dup_policy` (default `exclude_all`). For each held-out fold $F \in \{\text{eyepacs}, \text{aptos}, \text{messidor2}, \text{ddr}\}$:
-  - `train`: 80% parts of the other 3 datasets
-  - `val`: 10% parts of the other 3 datasets (stratified cap `val_max_images: 4000`)
-  - `id_test`: 10% parts of the other 3 datasets
-  - `ood_test`: 100% of held-out dataset $F$ (all official splits pooled, never re-split)
+The study was conducted on Linux with Python 3.12, PyTorch 2.12.0 (CUDA 13.0), torchvision 0.27.0, timm 1.0.30, and an NVIDIA GeForce RTX 5070 Ti with 15.47 GiB of GPU memory. The original software versions are recorded in the per-run `meta.json` files. Dependencies are listed in [requirements.txt](requirements.txt); version ranges are used there, so a fresh installation can resolve to different versions. CUDA-enabled PyTorch and access to the pretrained timm weights are required for the GPU training configuration shown here.
 
 ```bash
-# 1. Inspect raw dataset label mappings, class counts, and cache size estimate (dry-run, read-only)
-../.venv/bin/python scripts/00_preprocess.py --dry-run
+python3.12 -m venv .venv-study
+source .venv-study/bin/activate
+python -m pip install -r requirements.txt
+python -c 'import torch; assert torch.cuda.is_available(), "CUDA-enabled PyTorch is required"; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
 
-# 2. Build pre-decoded memmap cache, pHash duplicate report, and LODO fold manifests
-../.venv/bin/python scripts/00_preprocess.py --yes
-
-# 3. Generate class-balanced training sampling weights (method=sampler, max_ratio=1.0 default)
-../.venv/bin/python scripts/01_make_balanced.py
-# Optional settings:
-../.venv/bin/python scripts/01_make_balanced.py --max-ratio 3.0
-../.venv/bin/python scripts/01_make_balanced.py --method downsample
+SEEDS=(42 43 44)
+STAGES=(unbalanced balanced 4ch_unbalanced 7ch_unbalanced)
+export STUDY_OUT=results/local-run
 ```
 
----
+### 2. Dataset layout
 
-## 4. Micro-Batch Probing & Segmentation (`02_train_segmentation.py`)
+The original releases must be obtained separately and extracted under `data/raw/`. The case-sensitive names used by the readers are listed below. For EyePACS, labeled images from both original partitions are required. For Messidor-2, the adjudicated five-point grades are used. FGADR and IDRiD are read during cache construction; the lesion annotations are used later for segmenter training. [Dataset registry](src/data/registry.py) · [Data configuration](configs/data.yaml)
+
+| Directory under `data/raw/` | Required contents |
+|---|---|
+| `eyepacs/` | `train/` and `test/` with JPEGs ending in `.jpeg`, plus `trainLabels.csv` and `testLabels.csv.csv` (literal double suffix) |
+| `aptos/` | `train_images/*.png` and `train.csv` |
+| `messidor2/` | `messidor-2/images/` and `messidor_data.csv` |
+| `DDR-dataset/DR_grading/` | `train/`, `valid/`, `test/` and their corresponding `train.txt`, `valid.txt`, `test.txt` |
+| `FGADR-Seg-set_Release/Seg-set/` | `Original_Images/`, `DR_Seg_Grading_Label.csv`, and the original `Microaneurysms_Masks/`, `Hemohedge_Masks/`, `HardExudate_Masks/`, `SoftExudate_Masks/` |
+| `A. Segmentation/` (IDRiD) | `1. Original Images/` and `2. All Segmentation Groundtruths/` with their original training, testing, and lesion subfolders |
+| `B. Disease Grading/` (IDRiD) | `1. Original Images/` and `2. Groundtruths/` with the original training and testing images and grading CSVs |
+
+### 3. Image preparation and fold construction
+
+Images are cropped to the retinal field, padded to a square, resized to 384 × 384, and stored as memory-mapped RGB arrays. Within-source perceptual matches and available patient or acquisition keys are grouped before partitioning. The source partitions are drawn once with split seed 1234 and reused across model seeds. Approximately 45 GiB is needed for RGB caches and a further 74.84 GiB for the lesion masks generated in step 6, in addition to the raw releases, checkpoints, and evaluation outputs.
 
 ```bash
-# Probe largest safe micro-batch per backbone on the local GPU and write batch_sizes.json
-../.venv/bin/python tools/find_batch_size.py
-
-# Dry-run segmentation training + soft-mask pool disk estimate
-../.venv/bin/python scripts/02_train_segmentation.py --dry-run
-
-# Smoke test segmentation (tiny subset, 2 epochs, 64 pool rows/dataset -> runs/_smoke)
-../.venv/bin/python scripts/02_train_segmentation.py --smoke
-
-# Full 5-head U-Net (MA, HE, EX, SE, UNION) training on FGADR + IDRiD and uint8 soft-mask pool generation
-../.venv/bin/python scripts/02_train_segmentation.py --yes
-
-# Optional higher-resolution segmenter (512 train/infer, 256 mask cache)
-../.venv/bin/python scripts/02_train_segmentation.py --set seg.train_size=512 pool.mask_cache_size=256 --yes
+python scripts/00_preprocess.py --dry-run
+python scripts/00_preprocess.py --yes
+python scripts/01_make_balanced.py
 ```
 
----
+The dry run can be used to check recognized dataset counts and storage before decoding. Fold manifests are written under `data/processed/folds/<held-out dataset>/`. The expected row counts are shown below. Class-balanced sampling weights are calculated from training labels only.
 
-## 5. Phase C — Grading Runs (`03`..`06`)
+| Held-out source | Training | Validation | In-domain test | Held-out test |
+|---|---:|---:|---:|---:|
+| EyePACS | 14,338 | 1,793 | 1,797 | 88,702 |
+| APTOS | 82,372 | 4,001 | 10,299 | 3,662 |
+| Messidor-2 | 83,910 | 4,001 | 10,487 | 1,744 |
+| DDR | 75,286 | 4,000 | 9,412 | 12,522 |
 
-Defaults live in [configs/train.yaml](configs/train.yaml) and per-backbone recipes in `configs/archs/<arch>.yaml`:
-- Default `archs`: all four backbones — `[convnext_tiny, convnext_small, deit3_small_patch16_384, maxvit_tiny_tf_384]`.
-- Default `seeds`: `[42]` in the config (keeps `--smoke` / `--pilot` / `--profile` single-seed); **every main-matrix command passes `--seeds 42 43 44` explicitly**.
-- **Main matrix (192 runs; scope re-registered 2026-11-16** — val-only pool-selection rule in [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §10.1**):**
-  - Stage 1 — 3ch on **both** pools (96 paired runs): `unbalanced` ([scripts/03_train_unbalanced.py](scripts/03_train_unbalanced.py)) natural proportions, `balanced` ([scripts/04_train_balanced.py](scripts/04_train_balanced.py)) class-balanced sampler (`max_ratio: 1.0`, all images kept, `num_samples == len(train)`). Both **plain CORN (`imbalance_fix: none`)**, `data.preprocess_mode: none`. Optional flags (not part of the matrix): `--set pools.unbalanced.imbalance_fix=class_weights` (default method `inverse_sqrt`) or `sqrt_sampler`; combining the balanced pool with `imbalance_fix != none` raises a `ValueError`.
-  - Stage 2 — after `03` + `04` finish, pool `W` is picked by mean val QWK (gap ≥ 0.005 wins; < 0.005 → 16-cell majority; 8–8 → `unbalanced`), then 4ch/7ch run on `W` only (96 runs).
-- **Selection metric:** `schedule.select_metric: qwk` (default) or `qwk_per_source_mean` (unweighted mean of validation QWK across the 3 source datasets). `ood_test` and `id_test` are evaluated **once** at the natural end of training using the best EMA checkpoint and are never used for selection.
+### 4. Grading pilots and RGB pool comparison
+
+An effective batch size of 64 was used for each backbone. The measured microbatch and accumulation settings are supplied in [batch_sizes.json](batch_sizes.json). On a GPU with a different memory capacity, local settings can be measured at this point with `python tools/find_batch_size.py`; that command writes the batch-size file. Before the main matrix, the schedule was assessed with validation-only APTOS-fold pilots at seed 42.
 
 ```bash
-# Dry-run matrix inspection (prints SKIP / RUN / RESTART / FORCE / LOCKED per run)
-../.venv/bin/python scripts/03_train_unbalanced.py --seeds 42 43 44 --dry-run
-../.venv/bin/python scripts/04_train_balanced.py --seeds 42 43 44 --dry-run   # stage-1 pool arm
-
-# Smoke test on CPU/GPU (writes to runs/_smoke)
-../.venv/bin/python scripts/03_train_unbalanced.py --smoke --archs convnext_tiny --folds aptos --seeds 42
-
-# Short throughput / GPU utilization profile (writes to runs/_profile, no DONE.json)
-../.venv/bin/python scripts/03_train_unbalanced.py --profile --archs convnext_tiny --folds aptos --seeds 42
-
-# Validation-only pilot run to confirm the step schedule (never opens id_test / ood_test; writes to runs/_pilot)
-../.venv/bin/python scripts/03_train_unbalanced.py --pilot
-
-# ---- Main matrix stage 1: 3ch pool comparison (plain CORN) ----------------------------------
-# 3ch:  3 seeds x 4 backbones x 4 folds x 2 pools = 96 runs
-../.venv/bin/python scripts/03_train_unbalanced.py --seeds 42 43 44    # DONE (48/48)
-../.venv/bin/python scripts/04_train_balanced.py  --seeds 42 43 44     # pool-comparison arm (in flight)
-# After both: pick pool W by the METHODOLOGY §10.1 val-only rule, then stage 2 on W:
-# 4ch (RGB + union mask) and 7ch (RGB + MA, HE, EX, SE masks): 48 + 48 runs
-../.venv/bin/python scripts/05_train_4ch.py --pool <W> --seeds 42 43 44
-../.venv/bin/python scripts/06_train_7ch.py --pool <W> --seeds 42 43 44
-
-# ---- Optional extras (NOT part of the matrix; reported separately if run) --------------------
-../.venv/bin/python scripts/03_train_unbalanced.py --set pools.unbalanced.imbalance_fix=class_weights
+python scripts/03_train_unbalanced.py --pilot --folds aptos --seeds 42
+python scripts/03_train_unbalanced.py --seeds "${SEEDS[@]}"
+python scripts/04_train_balanced.py --seeds "${SEEDS[@]}"
 ```
 
----
+In the first RGB arm, images were sampled in natural proportions. In the second, all training images were retained and sampled with replacement, with equal expected draws per grade. The same unweighted CORN loss was used in both arms. Five epoch-equivalents of head training were followed by up to 30 epoch-equivalents of fine-tuning. Exponential moving average weights were evaluated every 250 steps, with early stopping after 26 validation intervals without improvement during eligible fine-tuning. The per-fold step budgets are specified in [configs/train.yaml](configs/train.yaml).
 
-## 6. Phase D — Evaluation, Calibration & Reporting (`07`..`09`)
-
-All three analysis scripts operate on saved logits from completed runs (`DONE.json` verified) and require **no GPU** (except `07_evaluate.py --tta flip`).
+The sampling policy for the lesion-channel arms was selected from the two sets of 48 validation scores. A mean QWK difference of at least 0.005 was resolved in favor of the higher mean. For a smaller gap, the majority across the 16 backbone–fold cells was specified, with an 8–8 tie resolved in favor of natural sampling. The recorded means can be checked after RGB training.
 
 ```bash
-# 07: Single-model metrics, referable-DR & per-threshold AUROC, id_test vs ood_test gap,
-#     95% bootstrap CIs, and separate seed-ensemble table -> reports/eval/
-../.venv/bin/python scripts/07_evaluate.py
+python - <<'PYRUN'
+import json
+from pathlib import Path
+from statistics import mean
 
-# Optional 4-view flip TTA on id_test and ood_test (requires model forward pass)
-../.venv/bin/python scripts/07_evaluate.py --tta flip
-
-# 08: Conditional & cumulative CORN calibration (equal-width ECE, adaptive ECE, Brier, NLL,
-#     Brier skill score vs prevalence, class-wise ECE, prevalence next to every number;
-#     global T, per-threshold T_k, per-threshold bias b_k fitted on val only, plus analytic
-#     log(w_pos/w_neg) prior shift for class-weighted runs) -> reports/calibration/
-../.venv/bin/python scripts/08_calibration.py --bootstrap 200 --bootstrap-by patient
-
-# 09: Publication CSV + LaTeX tables and figures (reliability diagrams, per-fold QWK with CIs,
-#     5x5 confusion matrices); refuses to average partial fold/seed rows -> reports/paper/
-../.venv/bin/python scripts/09_report.py
+for stage in ("unbalanced", "balanced"):
+    files = sorted(Path("runs", stage).glob("*/*/seed_*/metrics.json"))
+    assert len(files) == 48, f"{stage}: expected 48 runs, found {len(files)}"
+    print(stage, f"{mean(json.loads(f.read_text())['val']['qwk'] for f in files):.5f}")
+PYRUN
 ```
+
+Mean validation QWK was 0.84814 with natural sampling and 0.81561 with balanced sampling. Natural sampling was therefore carried forward in the recorded experiment.
+
+### 5. Segmentation ablation
+
+An EfficientNet-B4 U-Net was trained on FGADR and IDRiD lesion annotations. Four configurations were assessed by crossing input size (384 or 512 pixels) with input enhancement (neutral RGB or green-channel CLAHE). Each candidate is assigned a distinct run directory so that all four can be evaluated with seed 42.
+
+```bash
+for mode in green_clahe none; do
+  for size in 384 512; do
+    python scripts/02_train_segmentation.py --stages train --seeds 42 \
+      --set "runs_root=runs/_seg_ablation/${mode}_${size}" \
+      --set "seg.input_enhance=$mode" --set "seg.train_size=$size"
+  done
+done
+
+python - <<'PYRUN'
+import json
+from pathlib import Path
+
+root = Path("runs/_seg_ablation")
+for name in ("green_clahe_384", "green_clahe_512", "none_384", "none_512"):
+    path = root / name / "segmentation/unet/fgadr_idrid/seed_42/metrics.json"
+    print(name, f"{json.loads(path.read_text())['best']['dice']:.4f}")
+PYRUN
+```
+
+Selection was based on mean validation Dice across microaneurysms, haemorrhages, hard exudates, soft exudates, and their union. In the order printed above, the recorded scores were **0.1996, 0.2097, 0.2082, and 0.2222**. The neutral 512-pixel configuration was selected and retrained.
+
+### 6. Soft-mask generation and lesion-channel grading
+
+The selected segmenter was trained at **512 pixels**. For grading, inference was performed at **384 pixels**, and unthresholded predictions were quantized to 8-bit soft masks. The same cache was used for both input variants. In the 4-channel arm, the union mask was appended to RGB. In the 7-channel arm, the four lesion-specific masks were appended separately.
+
+```bash
+python scripts/02_train_segmentation.py --stages train --seeds 42 \
+  --set seg.input_enhance=none --set seg.train_size=512
+python scripts/02_train_segmentation.py --stages pools --seeds 42 --yes \
+  --set seg.input_enhance=none --set seg.train_size=512 --set seg.infer_size=384
+python scripts/05_train_4ch.py --pool unbalanced --seeds "${SEEDS[@]}"
+python scripts/06_train_7ch.py --pool unbalanced --seeds "${SEEDS[@]}"
+```
+
+By this stage, 48 grading runs should have been completed in each of the four arms. A completed run is identified by its `DONE.json` and the recorded sizes and SHA-256 hashes of its outputs. Its best checkpoint, configuration, training log, metrics, and validation and test logits are retained under `runs/<stage>/<backbone>/<fold>/seed_<seed>/`. Valid completed training runs are skipped when a stage is invoked again.
+
+### 7. Grading evaluation, calibration, and reporting
+
+The four grading stages are selected explicitly so that segmentation and pilot outputs are excluded. With `--tta flip`, both unaugmented single-model results and additional flip-averaged test results are emitted by script 07. Seed ensembles are reported separately. For the calibration comparison in script 08, the unaugmented logits of each individual checkpoint are used.
+
+```bash
+python scripts/07_evaluate.py --runs-root runs --stages "${STAGES[@]}" \
+  --seeds "${SEEDS[@]}" --tta flip --bootstrap 200 --bootstrap-by patient \
+  --out "$STUDY_OUT/eval"
+
+python scripts/08_calibration.py --runs-root runs --stages "${STAGES[@]}" \
+  --seeds "${SEEDS[@]}" --bootstrap 200 --bootstrap-by patient \
+  --out "$STUDY_OUT/calibration"
+
+python scripts/09_report.py --runs-root runs --stages "${STAGES[@]}" \
+  --seeds "${SEEDS[@]}" --expected-seeds 3 --bootstrap 200 \
+  --cal-dir "$STUDY_OUT/calibration" --out "$STUDY_OUT/paper" \
+  --fig-dir "$STUDY_OUT/figures"
+```
+
+Calibrators are fitted on validation data and scored separately on validation, in-domain test, and held-out test data. Brier score, negative log-likelihood, equal-width and adaptive calibration error, and event prevalence are reported for the conditional and cumulative views. For selected test metrics, percentile intervals are obtained from 200 bootstrap resamples, clustered by patient where identifiers are available and by image otherwise. Script 09 checks for the three expected seeds per fold before reporting four-fold summaries. A complete calibration summary contains **2,304 rows** (192 graders × four calibration treatments × three splits).
+
+### 8. Referable-DR summary and calibration transfer figure
+
+The following final step is run on the outputs just generated in step 7. The referable-DR summary is printed, and the transfer figure is written alongside the standard figures from script 09. Within each held-out dataset and severity boundary, the two temperature methods are paired by training arm, backbone, and seed before averaging. A negative difference indicates a lower Brier score with per-threshold scaling.
+
+```bash
+MPLBACKEND=Agg python - <<'PYRUN'
+import os
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
+import pandas as pd
+
+out = Path(os.environ["STUDY_OUT"])
+summary = pd.read_csv(out / "calibration/calibration_summary.csv")
+held_out = summary.query("split == 'ood_test'")
+assert len(summary) == 2304 and held_out.groupby("method").size().eq(192).all()
+metrics = ["brier_cum_1", "nll_cum_1", "ece_cum_1"]
+print(held_out.groupby("method")[metrics].mean().round(5))
+
+table = pd.read_csv(out / "paper/calibration_table.csv")
+rows = table.query("split == 'ood_test' and view == 'cum'")
+pairs = rows.pivot(index=["fold", "threshold", "stage", "arch", "seed"],
+                   columns="method", values="brier")
+delta = pairs["temperature"] - pairs["global_temperature"]
+groups = delta.groupby(level=["fold", "threshold"])
+assert len(groups) == 16 and groups.count().eq(48).all()
+grid = groups.mean().unstack().loc[
+    ["eyepacs", "aptos", "messidor2", "ddr"], ["y>0", "y>1", "y>2", "y>3"]
+]
+
+fig, ax = plt.subplots(figsize=(7.2, 4.3), layout="constrained")
+limit = grid.abs().max().max()
+cmap = LinearSegmentedColormap.from_list("transfer", ["#165888", "#f8f7f4", "#a94715"])
+image = ax.imshow(grid, cmap=cmap, vmin=-limit, vmax=limit, aspect="auto")
+ax.set_xticks(range(4), ["Grade ≥1", "Grade ≥2\n(referable DR)", "Grade ≥3", "Grade 4"])
+ax.set_yticks(range(4), ["EyePACS", "APTOS", "Messidor-2", "DDR"])
+ax.xaxis.tick_top()
+ax.tick_params(length=0, pad=7)
+for spine in ax.spines.values():
+    spine.set_visible(False)
+for i in range(4):
+    for j in range(4):
+        value = grid.iloc[i, j]
+        color = "white" if abs(value) > 0.65 * limit else "#161a22"
+        ax.text(j, i, f"{value:+.5f}", ha="center", va="center", color=color, fontsize=12)
+bar = fig.colorbar(image, ax=ax, location="bottom", shrink=0.84, pad=0.09, aspect=40)
+bar.set_label("Paired change in Brier score (per-threshold − global)")
+fig.savefig(out / "figures/calibration_transfer_brier.png", dpi=300)
+PYRUN
+```
+
+## Study outputs
+
+The corresponding artifacts from the completed study are provided below. Archived grading-run metadata and logits are organized under `models/`; the commands above generate their own run folders and analysis products from the original datasets.
+
+| Artifact | Contents |
+|---|---|
+| [Methodology](docs/METHODOLOGY.md) | Study rationale, calibration equations, training protocol, and interpretation of the paired figure |
+| [Calibration summary](results/calibration/calibration_summary.csv) | One row per grader, split, and calibration treatment |
+| [Evaluation results](results/eval/) | Single-model metrics, ID–OOD gaps, seed summaries, and ensemble metrics |
+| [Paper tables](results/paper/) | Completeness checks, per-fold grading results, per-threshold calibration, and LaTeX tables |
+| [Study figures](docs/figures/) | Reliability diagrams, confusion matrices, fold-level QWK plots, and the calibration transfer figure |
