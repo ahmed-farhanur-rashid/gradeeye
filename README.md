@@ -2,7 +2,20 @@
 
 **Per-Threshold Calibration of Ordinal Diabetic Retinopathy Grading Under Dataset Shift**
 
-A retinal image may be assigned the correct severity grade even when the estimated probability of disease is too high or too low. In GradeEye, the following question was examined: when an ordinal grader is transferred to a different fundus dataset, how well are its probability estimates calibrated, and how much is gained by fitting a separate correction at each severity boundary?
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24982009.svg)](https://doi.org/10.5281/zenodo.24982009)
+
+[Preprint (latest version)](https://doi.org/10.5281/zenodo.24982009) · [Preprint v1.0](https://doi.org/10.5281/zenodo.24982010) · [Methodology](docs/METHODOLOGY.md) · [Citation](#citation)
+
+GradeEye is a research implementation and experimental repository for studying probability calibration in ordinal diabetic retinopathy (DR) grading under dataset shift. It examines whether fitting separate corrections at each severity boundary improves the calibration of a grader transferred to a different fundus dataset, without fitting calibration parameters on that target dataset.
+
+The study compares **192 graders across 106,630 graded images, four datasets, four backbones, four training arms, and three seeds** using leave-one-dataset-out evaluation. Both conditional ordinal probabilities and cumulative screening probabilities are assessed.
+
+## Repository guide
+
+- **Read the study:** [preprint](https://doi.org/10.5281/zenodo.24982009), [methodology](docs/METHODOLOGY.md), and [main findings](#main-findings).
+- **Inspect the existing results without retraining:** [calibration summary](results/calibration/calibration_summary.csv), [paper tables](results/paper/), and [figures](docs/figures/).
+- **Reproduce the experiment:** follow the [experimental workflow](#experimental-workflow), from dataset preparation to reporting.
+- **Reuse or cite the work:** see [study outputs](#study-outputs), [limitations](#limitations), and [citation](#citation).
 
 ## Study design
 
@@ -19,7 +32,16 @@ Four calibration treatments were compared on identical predictions from each gra
 | Per-threshold temperature | A separate temperature was fitted for each head. |
 | Per-threshold bias | A separate additive log-odds offset was fitted for each head. |
 
-The comparison was repeated across four backbones (ConvNeXt-Tiny, ConvNeXt-Small, DeiT-III-Small, and MaxViT-Tiny), four grading conditions, four held-out datasets, and three seeds. In total, **192 graders** were evaluated. The four grading conditions are described in the training sequence below. The calibration objectives, inclusion rules, metric definitions, and aggregation procedure are given in the [methodology](docs/METHODOLOGY.md).
+The four grading datasets were EyePACS, APTOS, Messidor-2, and DDR. The four backbones were ConvNeXt-Tiny, ConvNeXt-Small, DeiT-III-Small, and MaxViT-Tiny. Each backbone was evaluated under four grading conditions:
+
+| Training arm | Input and sampling policy |
+|---|---|
+| `unbalanced` | RGB, natural sampling |
+| `balanced` | RGB, class-balanced sampling with replacement |
+| `4ch_unbalanced` | RGB plus a lesion-union soft mask, natural sampling |
+| `7ch_unbalanced` | RGB plus four lesion-specific soft masks, natural sampling |
+
+The resulting matrix comprises 4 arms × 4 backbones × 4 held-out datasets × 3 seeds = **192 graders**. Calibration treatments are applied to the same grader predictions rather than to separately trained graders. The calibration objectives, inclusion rules, metric definitions, and aggregation procedure are given in the [methodology](docs/METHODOLOGY.md).
 
 ## Main findings
 
@@ -34,9 +56,19 @@ Mean scores for referable DR on the held-out datasets are reported below. Equal 
 
 Lower held-out Brier scores and negative log-likelihoods were obtained with both temperature methods than with raw predictions. The lowest mean Brier score was obtained with global scaling, whereas the lowest mean negative log-likelihood and expected calibration error were obtained with per-threshold scaling. The ordering varied across datasets and severity boundaries: on APTOS and DDR, lower Brier scores were obtained with per-threshold scaling at all four boundaries. On EyePACS, lower scores were obtained with global scaling at the first two boundaries and with per-threshold scaling at the last two. These are descriptive paired comparisons across graders evaluated on the same target images. [Transfer figure](docs/figures/calibration_transfer_brier.png)
 
+## Limitations
+
+The results describe calibration transfer under the particular datasets, grading arms, backbones, and splits studied. Per-threshold temperature scaling does not uniformly outperform global scaling, and the paired comparisons should not be interpreted as establishing universal superiority or clinical readiness.
+
+Source validation data are used both to select grading checkpoints and to fit calibrators; no separate calibration partition is used in this protocol. The held-out dataset is not used to fit the calibrators. Within-source grouping reduces leakage risk but does not establish that all cross-dataset overlap has been excluded. Patient-level independence cannot be assumed where patient or examination identifiers are unavailable. Test bootstrap intervals quantify uncertainty conditional on the fitted models and available resampling units, rather than the full uncertainty of retraining the pipeline.
+
+GradeEye is a research artifact, not a clinically validated screening or diagnostic system.
+
 ## Experimental workflow
 
 The complete sequence is given below, from the original dataset releases through training, calibration, and figure generation. All commands are intended to be executed **in order, in one Bash session, from the repository root**. A fresh working copy with empty training and cache directories is assumed. Fresh checkpoints are written under `runs/`, and new analysis outputs are written under `results/local-run/`. The distributed study outputs are indexed at the end of this README.
+
+**Before starting:** Full reproduction requires a CUDA-capable GPU, separately obtained datasets, and substantial disk space. The RGB and lesion-mask caches alone have an estimated combined footprint of approximately 120 GiB (see step 3), excluding raw datasets, checkpoints, and other outputs. Allow additional headroom for temporary files and local variations. If you only want to inspect the reported results, use the archived CSVs, tables, and figures instead of running the training pipeline.
 
 ### 1. Environment and hardware
 
@@ -240,3 +272,24 @@ The corresponding artifacts from the completed study are provided below. Archive
 | [Evaluation results](results/eval/) | Single-model metrics, ID–OOD gaps, seed summaries, and ensemble metrics |
 | [Paper tables](results/paper/) | Completeness checks, per-fold grading results, per-threshold calibration, and LaTeX tables |
 | [Study figures](docs/figures/) | Reliability diagrams, confusion matrices, fold-level QWK plots, and the calibration transfer figure |
+
+## Citation
+
+If you use GradeEye or its reported findings in your research, please cite the corresponding preprint.
+
+**Ahmed Farhanur Rashid, Ujjal Vowmick, and Prokrity Banarjee.** (2026). *Per-Threshold Calibration of Ordinal Diabetic Retinopathy Grading Under Dataset Shift* (Version 1.0). Zenodo. https://doi.org/10.5281/zenodo.24982010
+
+```bibtex
+@misc{rashid2026gradeeye,
+  author       = {Rashid, Ahmed Farhanur and Vowmick, Ujjal and Banarjee, Prokrity},
+  title        = {Per-Threshold Calibration of Ordinal Diabetic Retinopathy Grading Under Dataset Shift},
+  year         = {2026},
+  month        = dec,
+  publisher    = {Zenodo},
+  version      = {1.0},
+  doi          = {10.5281/zenodo.24982010},
+  url          = {https://doi.org/10.5281/zenodo.24982010}
+}
+```
+
+The [concept DOI](https://doi.org/10.5281/zenodo.24982009) identifies the preprint across all versions and resolves to the latest published revision. For reproducibility, use the version-specific DOI corresponding to the revision consulted.
